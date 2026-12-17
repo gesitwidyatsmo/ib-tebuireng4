@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowDownLeft, ArrowUpRight, PiggyBank, Plus, Search, Trash2, Users } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Coins, Plus, Search, Trash2, Users } from "lucide-react";
 import { formatRupiah } from "@/lib/format";
 
 interface NasabahRow {
@@ -193,7 +193,7 @@ export function TabunganClient() {
               {formatRupiah(summary.totalSaldo)}
             </p>
           </div>
-          <PiggyBank className="h-6 w-6 text-sky-600" />
+          <Coins className="h-6 w-6 text-sky-600" />
         </div>
       </div>
 
@@ -207,7 +207,7 @@ export function TabunganClient() {
               : "border border-slate-200 bg-white text-slate-600"
           }`}
         >
-          <PiggyBank className="h-4 w-4" /> Transaksi Tabungan
+          <Coins className="h-4 w-4" /> Transaksi Tabungan
         </button>
         <button
           type="button"

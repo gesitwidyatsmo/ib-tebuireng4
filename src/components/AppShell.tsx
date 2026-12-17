@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -11,7 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  PiggyBank,
+  Coins,
   Receipt,
   Settings,
   Upload,
@@ -43,8 +43,8 @@ function NavIcon({ name, className }: { name: NavItem["icon"]; className?: strin
       return <Receipt className={className} />;
     case "book":
       return <BookOpen className={className} />;
-    case "piggybank":
-      return <PiggyBank className={className} />;
+    case "coins":
+      return <Coins className={className} />;
     case "filetext":
       return <FileText className={className} />;
     case "settings":
@@ -71,6 +71,18 @@ export function AppShell({
 
   const allowedItems = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
   const mobileTabs = allowedItems.filter((item) => item.mobileShortcut).slice(0, 4);
+  const avatarUnoptimized = avatarUrl.startsWith("http");
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setDrawerOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
 
   function isActive(href: string): boolean {
     if (href === "/dashboard") return pathname === "/dashboard";
@@ -95,12 +107,12 @@ export function AppShell({
           alt={sekolahName}
           width={40}
           height={40}
-          unoptimized
+          sizes="40px"
           className="h-10 w-10 shrink-0 rounded-lg bg-white object-contain p-1"
         />
         <div className="min-w-0">
-          <p className="truncate text-sm font-bold text-white">{sekolahName}</p>
-          <p className="text-[11px] text-emerald-300">
+          <p className="line-clamp-2 text-sm font-bold leading-tight text-white">{sekolahName}</p>
+          <p className="mt-0.5 text-[11px] text-emerald-300">
             {tahunAjaran ? `TA ${tahunAjaran}` : "e-Payment Ponpes"}
           </p>
         </div>
@@ -113,7 +125,8 @@ export function AppShell({
             alt={user.namaLengkap}
             width={36}
             height={36}
-            unoptimized
+            sizes="36px"
+            unoptimized={avatarUnoptimized}
             className="h-9 w-9 shrink-0 rounded-full border border-emerald-700 object-cover"
           />
           <div className="min-w-0">
@@ -125,15 +138,16 @@ export function AppShell({
         </div>
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+      <nav aria-label="Navigasi utama" className="sidebar-scroll flex-1 space-y-1 overflow-y-auto px-3 py-4">
         {allowedItems.map((item) => {
           const active = isActive(item.href);
           return (
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               onClick={() => setDrawerOpen(false)}
-              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                 active
                   ? "bg-emerald-700 text-white shadow-sm"
                   : "text-emerald-100/85 hover:bg-emerald-900/70 hover:text-white"
@@ -151,7 +165,7 @@ export function AppShell({
           type="button"
           onClick={handleLogout}
           disabled={loggingOut}
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-rose-200 transition hover:bg-rose-950/60 hover:text-white disabled:opacity-60"
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-rose-200 transition hover:bg-rose-950/60 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 disabled:opacity-60"
         >
           <LogOut className="h-4 w-4 shrink-0" />
           <span>{loggingOut ? "Keluar..." : "Keluar"}</span>
@@ -169,8 +183,15 @@ export function AppShell({
 
       {/* Mobile Drawer */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div
+          id="mobile-nav-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu navigasi"
+          className="fixed inset-0 z-50 flex lg:hidden"
+        >
           <div
+            aria-hidden="true"
             className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
             onClick={() => setDrawerOpen(false)}
           />
@@ -179,7 +200,7 @@ export function AppShell({
               type="button"
               onClick={() => setDrawerOpen(false)}
               aria-label="Tutup menu"
-              className="absolute right-3 top-3 rounded-lg p-1.5 text-emerald-200 hover:bg-emerald-900 hover:text-white"
+              className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-lg text-emerald-200 hover:bg-emerald-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
             >
               <X className="h-5 w-5" />
             </button>
@@ -197,7 +218,9 @@ export function AppShell({
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Buka menu navigasi"
-              className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden"
+              aria-expanded={drawerOpen}
+              aria-controls="mobile-nav-drawer"
+              className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -207,7 +230,7 @@ export function AppShell({
                 alt={sekolahName}
                 width={28}
                 height={28}
-                unoptimized
+                sizes="28px"
                 className="h-7 w-7 rounded object-contain"
               />
               <span className="max-w-[180px] truncate text-sm font-bold text-slate-900">
@@ -229,14 +252,15 @@ export function AppShell({
           <div className="flex items-center gap-3">
             <div className="hidden text-right sm:block">
               <p className="text-xs font-semibold text-slate-800">{user.namaLengkap}</p>
-              <p className="text-[11px] text-slate-500">@{user.username}</p>
+              <p className="text-[11px] text-slate-600">@{user.username}</p>
             </div>
             <Image
               src={avatarUrl}
               alt={user.namaLengkap}
               width={32}
               height={32}
-              unoptimized
+              sizes="32px"
+              unoptimized={avatarUnoptimized}
               className="h-8 w-8 rounded-full border border-slate-200 object-cover"
             />
           </div>
@@ -246,29 +270,35 @@ export function AppShell({
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="print-hidden fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-xs lg:hidden">
-        <div className="grid grid-cols-5">
+      <nav
+        aria-label="Navigasi cepat"
+        className="print-hidden fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-xs lg:hidden"
+      >
+        <div className="grid grid-flow-col auto-cols-fr">
           {mobileTabs.map((item) => {
             const active = isActive(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex flex-col items-center justify-center gap-1 py-2 text-[10px] font-medium ${
-                  active ? "text-emerald-700" : "text-slate-500 hover:text-slate-800"
+                aria-current={active ? "page" : undefined}
+                className={`flex min-h-13 flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 ${
+                  active ? "text-emerald-700" : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                <NavIcon name={item.icon} className="h-4 w-4" />
-                <span className="max-w-[68px] truncate">{item.label}</span>
+                <NavIcon name={item.icon} className="h-4 w-4 shrink-0" />
+                <span className="truncate">{item.mobileLabel ?? item.label}</span>
               </Link>
             );
           })}
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="flex flex-col items-center justify-center gap-1 py-2 text-[10px] font-medium text-slate-500 hover:text-slate-800"
+            aria-expanded={drawerOpen}
+            aria-controls="mobile-nav-drawer"
+            className="flex min-h-13 flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium text-slate-600 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
           >
-            <Menu className="h-4 w-4" />
+            <Menu className="h-4 w-4 shrink-0" />
             <span>Menu</span>
           </button>
         </div>

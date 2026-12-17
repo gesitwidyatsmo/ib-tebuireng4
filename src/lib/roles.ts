@@ -22,6 +22,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 
 export interface NavItem {
   label: string;
+  mobileLabel?: string;
   href: string;
   icon:
     | "dashboard"
@@ -29,7 +30,7 @@ export interface NavItem {
     | "wallet"
     | "receipt"
     | "book"
-    | "piggybank"
+    | "coins"
     | "filetext"
     | "settings"
     | "user"
@@ -49,6 +50,7 @@ export const NAV_ITEMS: NavItem[] = [
   // Master Data
   {
     label: "Data Santri",
+    mobileLabel: "Santri",
     href: "/master/santri",
     icon: "database",
     roles: ["admin", "masterdata"],
@@ -69,6 +71,7 @@ export const NAV_ITEMS: NavItem[] = [
   // Keuangan & Pembayaran
   {
     label: "Transaksi Pembayaran",
+    mobileLabel: "Bayar",
     href: "/pembayaran",
     icon: "receipt",
     roles: ["admin", "pembayaran"],
@@ -89,6 +92,7 @@ export const NAV_ITEMS: NavItem[] = [
   // Jurnal
   {
     label: "Jurnal Umum",
+    mobileLabel: "Jurnal",
     href: "/jurnal/umum",
     icon: "book",
     roles: ["admin"],
@@ -96,6 +100,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     label: "Jurnal Pembangunan",
+    mobileLabel: "Pembangunan",
     href: "/jurnal/pmb",
     icon: "book",
     roles: ["admin", "pembangunan"],
@@ -103,6 +108,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     label: "Jurnal Kos / Makan",
+    mobileLabel: "Kos/Makan",
     href: "/jurnal/kos",
     icon: "book",
     roles: ["admin", "kosmakan"],
@@ -111,14 +117,16 @@ export const NAV_ITEMS: NavItem[] = [
   // Tabungan
   {
     label: "Tabungan & Nasabah",
+    mobileLabel: "Tabungan",
     href: "/tabungan/transaksi",
-    icon: "piggybank",
+    icon: "coins",
     roles: ["admin", "tabungan"],
     mobileShortcut: true,
   },
   // Laporan
   {
     label: "Laporan Keuangan",
+    mobileLabel: "Laporan",
     href: "/laporan",
     icon: "filetext",
     roles: ["admin", "pembangunan", "kosmakan", "tabungan"],
@@ -127,6 +135,7 @@ export const NAV_ITEMS: NavItem[] = [
   // Portal Santri (gabungan menu-siswa + apknew)
   {
     label: "Tagihan Saya",
+    mobileLabel: "Tagihan",
     href: "/santri/tagihan",
     icon: "receipt",
     roles: ["santri"],
@@ -134,6 +143,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     label: "Upload Bukti",
+    mobileLabel: "Bukti",
     href: "/santri/upload-bukti",
     icon: "upload",
     roles: ["santri"],
@@ -141,13 +151,15 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     label: "Tabungan Saya",
+    mobileLabel: "Tabungan",
     href: "/santri/tabungan",
-    icon: "piggybank",
+    icon: "coins",
     roles: ["santri"],
     mobileShortcut: true,
   },
   {
     label: "Biodata & Pembina",
+    mobileLabel: "Biodata",
     href: "/santri/biodata",
     icon: "user",
     roles: ["santri"],

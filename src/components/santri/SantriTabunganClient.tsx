@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PiggyBank } from "lucide-react";
+import { Coins } from "lucide-react";
 import { formatRupiah } from "@/lib/format";
 
 interface TxRow {
@@ -43,7 +43,7 @@ export function SantriTabunganClient() {
           <p className="text-xs font-medium text-emerald-100">Saldo Tabungan Santri</p>
           <h1 className="mt-1 text-2xl font-bold">{formatRupiah(saldo)}</h1>
         </div>
-        <PiggyBank className="h-10 w-10 text-emerald-100" />
+        <Coins className="h-10 w-10 text-emerald-100" />
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">

@@ -60,19 +60,22 @@ export function LoginForm({ nextPath }: LoginFormProps) {
       <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1 text-xs font-medium">
         <button
           type="button"
+          aria-pressed={mode === "auto"}
           onClick={() => setMode("auto")}
-          className={`flex items-center justify-center gap-1 rounded-lg px-2 py-2 transition ${
+          className={`flex min-h-10 items-center justify-center gap-1 rounded-lg px-2 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
             mode === "auto"
               ? "bg-white text-emerald-700 shadow-sm"
               : "text-slate-600 hover:text-slate-900"
           }`}
         >
+          <User className="h-3.5 w-3.5" />
           Otomatis
         </button>
         <button
           type="button"
+          aria-pressed={mode === "staff"}
           onClick={() => setMode("staff")}
-          className={`flex items-center justify-center gap-1 rounded-lg px-2 py-2 transition ${
+          className={`flex min-h-10 items-center justify-center gap-1 rounded-lg px-2 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
             mode === "staff"
               ? "bg-white text-emerald-700 shadow-sm"
               : "text-slate-600 hover:text-slate-900"
@@ -83,8 +86,9 @@ export function LoginForm({ nextPath }: LoginFormProps) {
         </button>
         <button
           type="button"
+          aria-pressed={mode === "santri"}
           onClick={() => setMode("santri")}
-          className={`flex items-center justify-center gap-1 rounded-lg px-2 py-2 transition ${
+          className={`flex min-h-10 items-center justify-center gap-1 rounded-lg px-2 py-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
             mode === "santri"
               ? "bg-white text-emerald-700 shadow-sm"
               : "text-slate-600 hover:text-slate-900"
@@ -123,9 +127,13 @@ export function LoginForm({ nextPath }: LoginFormProps) {
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
             placeholder={
-              mode === "santri" ? "Masukkan NIS santri" : "Masukkan username atau NIS"
+              mode === "santri"
+                ? "Masukkan NIS santri"
+                : mode === "staff"
+                ? "Masukkan username admin"
+                : "Masukkan username atau NIS"
             }
-            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+            className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
           />
         </div>
       </div>
@@ -145,13 +153,13 @@ export function LoginForm({ nextPath }: LoginFormProps) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Masukkan kata sandi"
-            className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+            className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-12 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
           />
           <button
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
             aria-label={showPassword ? "Sembunyikan password" : "Lihat password"}
-            className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-700"
+            className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
           >
             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
@@ -161,7 +169,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
       <button
         type="submit"
         disabled={loading}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
       >
         <LogIn className="h-4 w-4" />
         {loading ? "Memverifikasi..." : "Masuk ke Aplikasi"}

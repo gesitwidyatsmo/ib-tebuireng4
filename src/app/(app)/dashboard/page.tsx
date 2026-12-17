@@ -8,7 +8,7 @@ import {
   Banknote,
   Building2,
   GraduationCap,
-  PiggyBank,
+  Coins,
   Receipt,
   Scale,
   Upload,
@@ -30,12 +30,14 @@ function StatCard({
   value,
   subtitle,
   tone = "slate",
+  isNegative = false,
   icon,
 }: {
   title: string;
   value: string;
   subtitle?: string;
   tone?: "emerald" | "blue" | "amber" | "rose" | "purple" | "slate";
+  isNegative?: boolean;
   icon: React.ReactNode;
 }) {
   const toneStyles: Record<string, string> = {
@@ -48,14 +50,20 @@ function StatCard({
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-slate-500">{title}</p>
-          <p className="mt-1 truncate text-lg font-bold text-slate-900">{value}</p>
-          {subtitle && <p className="mt-0.5 text-[11px] text-slate-400">{subtitle}</p>}
+    <div className="flex h-full flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+      <div className="flex items-start justify-between gap-2.5">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-medium text-slate-600">{title}</p>
+          <p
+            className={`mt-1 break-words text-base font-bold leading-snug tabular-nums sm:text-[17px] ${
+              isNegative ? "text-rose-700" : "text-slate-900"
+            }`}
+          >
+            {value}
+          </p>
+          {subtitle && <p className="mt-1 text-[11px] leading-snug text-slate-600">{subtitle}</p>}
         </div>
-        <div className={`rounded-xl border p-2.5 ${toneStyles[tone]}`}>{icon}</div>
+        <div className={`shrink-0 rounded-xl border p-2 ${toneStyles[tone]}`}>{icon}</div>
       </div>
     </div>
   );
@@ -163,8 +171,44 @@ async function AdminDashboard() {
         />
       </div>
 
+      <section aria-label="Akses Cepat Admin" className="space-y-3">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600">
+          Akses Cepat
+        </h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Link
+            href="/pembayaran"
+            className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+          >
+            <Receipt className="h-5 w-5 text-emerald-700" />
+            Transaksi Pembayaran
+          </Link>
+          <Link
+            href="/master/santri"
+            className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+          >
+            <Users className="h-5 w-5 text-emerald-700" />
+            Data Santri
+          </Link>
+          <Link
+            href="/tabungan/transaksi"
+            className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+          >
+            <Coins className="h-5 w-5 text-emerald-700" />
+            Tabungan Santri
+          </Link>
+          <Link
+            href="/laporan"
+            className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+          >
+            <Banknote className="h-5 w-5 text-emerald-700" />
+            Laporan Keuangan
+          </Link>
+        </div>
+      </section>
+
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600">
           Pembayaran Bulanan &amp; Jurnal Umum
         </h2>
         <div className="grid gap-4 sm:grid-cols-3">
@@ -184,6 +228,7 @@ async function AdminDashboard() {
           <StatCard
             title="Saldo Bulanan"
             value={formatRupiah(saldoBulanan)}
+            isNegative={saldoBulanan < 0}
             tone="emerald"
             icon={<Wallet className="h-5 w-5" />}
           />
@@ -191,7 +236,7 @@ async function AdminDashboard() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600">
           Pembayaran Bebas &amp; Pembangunan
         </h2>
         <div className="grid gap-4 sm:grid-cols-3">
@@ -210,6 +255,7 @@ async function AdminDashboard() {
           <StatCard
             title="Saldo Bebas &amp; PMB"
             value={formatRupiah(saldoBebas)}
+            isNegative={saldoBebas < 0}
             tone="blue"
             icon={<Wallet className="h-5 w-5" />}
           />
@@ -217,7 +263,7 @@ async function AdminDashboard() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600">
           Rekap Keseluruhan &amp; Tabungan
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -238,14 +284,16 @@ async function AdminDashboard() {
           <StatCard
             title="Saldo Total"
             value={formatRupiah(totalSaldo)}
+            isNegative={totalSaldo < 0}
             tone="blue"
             icon={<Wallet className="h-5 w-5" />}
           />
           <StatCard
             title="Saldo Tabungan Santri"
             value={formatRupiah(saldoTabungan)}
+            isNegative={saldoTabungan < 0}
             tone="purple"
-            icon={<PiggyBank className="h-5 w-5" />}
+            icon={<Coins className="h-5 w-5" />}
           />
         </div>
       </section>
@@ -349,35 +397,35 @@ async function RoleSpecificDashboard({ session }: { session: SessionPayload }) {
             title="Saldo Tabungan"
             value={formatRupiah(saldoTabungan)}
             tone="blue"
-            icon={<PiggyBank className="h-5 w-5" />}
+            icon={<Coins className="h-5 w-5" />}
           />
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Link
             href="/santri/tagihan"
-            className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/40"
+            className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
           >
             <Receipt className="h-6 w-6 text-emerald-700" />
             Tagihan &amp; Histori
           </Link>
           <Link
             href="/santri/upload-bukti"
-            className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/40"
+            className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
           >
             <Upload className="h-6 w-6 text-emerald-700" />
             Upload Bukti Transfer
           </Link>
           <Link
             href="/santri/tabungan"
-            className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/40"
+            className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
           >
-            <PiggyBank className="h-6 w-6 text-emerald-700" />
+            <Coins className="h-6 w-6 text-emerald-700" />
             Riwayat Tabungan
           </Link>
           <Link
             href="/santri/biodata"
-            className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/40"
+            className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-center text-xs font-semibold text-slate-700 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
           >
             <GraduationCap className="h-6 w-6 text-emerald-700" />
             Biodata &amp; Pembina
@@ -394,7 +442,7 @@ async function RoleSpecificDashboard({ session }: { session: SessionPayload }) {
                   className="rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5"
                 >
                   <p className="text-xs text-slate-700">{item.pesan}</p>
-                  <p className="mt-1 text-[10px] text-slate-400">{item.tanggal}</p>
+                  <p className="mt-1 text-[10px] text-slate-600">{item.tanggal}</p>
                 </div>
               ))}
             </div>
@@ -427,6 +475,7 @@ async function RoleSpecificDashboard({ session }: { session: SessionPayload }) {
         <StatCard
           title="Saldo Pembangunan"
           value={formatRupiah(masuk - keluar)}
+          isNegative={masuk - keluar < 0}
           tone="blue"
           icon={<Wallet className="h-5 w-5" />}
         />
@@ -457,6 +506,7 @@ async function RoleSpecificDashboard({ session }: { session: SessionPayload }) {
         <StatCard
           title="Saldo Kos / Makan"
           value={formatRupiah(masuk - keluar)}
+          isNegative={masuk - keluar < 0}
           tone="blue"
           icon={<Wallet className="h-5 w-5" />}
         />
@@ -490,8 +540,9 @@ async function RoleSpecificDashboard({ session }: { session: SessionPayload }) {
         <StatCard
           title="Saldo Tabungan"
           value={formatRupiah(debit - kredit)}
+          isNegative={debit - kredit < 0}
           tone="blue"
-          icon={<PiggyBank className="h-5 w-5" />}
+          icon={<Coins className="h-5 w-5" />}
         />
         <StatCard
           title="Santri Aktif"
