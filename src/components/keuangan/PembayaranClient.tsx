@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -9,20 +9,15 @@ import {
   Eye,
   Printer,
   Receipt,
-  Search,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
 import { formatRupiah } from "@/lib/format";
-
-interface SiswaPick {
-  idSiswa: number;
-  nisSiswa: string | null;
-  nmSiswa: string | null;
-  nmKelas: string | null;
-  statusSiswa: string | null;
-}
+import {
+  SantriSearchDropdown,
+  type SantriSearchDropdownHandle,
+} from "./SantriSearchDropdown";
 
 interface BulananSummary {
   idJenisBayar: number;
@@ -122,8 +117,7 @@ export function PembayaranClient() {
   const [kelasList, setKelasList] = useState<KelasOption[]>([]);
 
   // Kasir search
-  const [searchQ, setSearchQ] = useState("");
-  const [searchResults, setSearchResults] = useState<SiswaPick[]>([]);
+  const dropdownRef = useRef<SantriSearchDropdownHandle>(null);
   const [selectedSiswa, setSelectedSiswa] = useState<{
     idSiswa: number;
     nisSiswa: string | null;
@@ -289,13 +283,21 @@ export function PembayaranClient() {
     };
   }, [tab, tunggakanKelas, tunggakanTahun]);
 
-  async function searchSiswa(e: FormEvent) {
+  function handleCariSantriSubmit(e: FormEvent) {
     e.preventDefault();
-    const res = await fetch(
-      `/api/keuangan/pembayaran?mode=search_siswa&q=${encodeURIComponent(searchQ)}`
-    );
-    const json = (await res.json()) as { ok: boolean; data?: SiswaPick[] };
-    if (json.ok) setSearchResults(json.data ?? []);
+    if (selectedSiswa) {
+      void loadStudentTagihan(selectedSiswa.idSiswa, kasirTahun);
+    } else {
+      dropdownRef.current?.open();
+    }
+  }
+
+  function clearSelectedSiswa() {
+    setSelectedSiswa(null);
+    setBulananGroups([]);
+    setBebasList([]);
+    setActiveBulananJenis(null);
+    setActiveBebas(null);
   }
 
   async function handleBulananAction(
@@ -466,17 +468,18 @@ export function PembayaranClient() {
       {tab === "kasir" && (
         <div className="space-y-5">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-            <form onSubmit={searchSiswa} className="flex flex-wrap gap-3">
-              <div className="relative min-w-[240px] flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQ}
-                  onChange={(e) => setSearchQ(e.target.value)}
-                  placeholder="Ketik NIS, NISN, atau Nama Santri..."
-                  className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm"
-                />
-              </div>
+            <form onSubmit={handleCariSantriSubmit} className="flex flex-wrap items-center gap-3">
+              <label className="text-xs font-semibold text-slate-700 sm:w-32">
+                NIS / NISN / Nama
+              </label>
+              <SantriSearchDropdown
+                ref={dropdownRef}
+                selectedSiswa={selectedSiswa}
+                onSelect={(s) => {
+                  void loadStudentTagihan(s.idSiswa, kasirTahun);
+                }}
+                onClear={clearSelectedSiswa}
+              />
               <button
                 type="submit"
                 className="rounded-xl bg-emerald-700 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
@@ -484,32 +487,6 @@ export function PembayaranClient() {
                 Cari Santri
               </button>
             </form>
-
-            {searchResults.length > 0 && (
-              <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {searchResults.map((s) => (
-                  <button
-                    key={s.idSiswa}
-                    type="button"
-                    onClick={() => {
-                      setSearchResults([]);
-                      void loadStudentTagihan(s.idSiswa, kasirTahun);
-                    }}
-                    className="flex items-center justify-between rounded-xl border border-slate-200 px-3.5 py-2.5 text-left text-xs hover:border-emerald-400 hover:bg-emerald-50/40"
-                  >
-                    <div>
-                      <p className="font-semibold text-slate-900">{s.nmSiswa}</p>
-                      <p className="text-slate-500">
-                        {s.nisSiswa} · {s.nmKelas ?? "-"}
-                      </p>
-                    </div>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium">
-                      {s.statusSiswa}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
 
           {selectedSiswa && (

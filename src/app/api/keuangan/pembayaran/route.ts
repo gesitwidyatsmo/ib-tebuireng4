@@ -64,9 +64,13 @@ export async function GET(request: Request) {
       SELECT s.idSiswa, s.nisSiswa, s.nisnSiswa, s.nmSiswa, s.statusSiswa, k.nmKelas
       FROM siswa s
       LEFT JOIN kelas_siswa k ON k.idKelas = s.idKelas
-      WHERE ${q ? sql`(s.nisSiswa LIKE ${pattern} OR s.nmSiswa LIKE ${pattern} OR s.nisnSiswa LIKE ${pattern})` : sql`s.statusSiswa = 'Aktif'`}
+      WHERE ${
+        q
+          ? sql`(s.nisSiswa LIKE ${pattern} OR s.nmSiswa LIKE ${pattern} OR s.nisnSiswa LIKE ${pattern} OR CONCAT_WS(' - ', s.nisSiswa, s.nmSiswa) LIKE ${pattern})`
+          : sql`s.statusSiswa = 'Aktif'`
+      }
       ORDER BY s.nmSiswa ASC
-      LIMIT 30
+      LIMIT 80
     `);
     return NextResponse.json({ ok: true, data: res[0] });
   }
