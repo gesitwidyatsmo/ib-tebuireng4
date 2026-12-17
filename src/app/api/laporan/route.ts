@@ -1,0 +1,91 @@
+import { NextResponse } from "next/server";
+import { requireApiSession } from "@/lib/api-auth";
+import {
+  getAlumniReport,
+  getKondisiKeuangan,
+  getLaporanOptions,
+  getPembagianSpp,
+  getPembayaranPerPos,
+  getRekapHarian,
+  getRekapJurnalReport,
+  getRekapTabunganReport,
+  type ReportKind,
+} from "@/lib/laporan-queries";
+import type { UserRole } from "@/lib/roles";
+
+const REPORT_ACL: Record<ReportKind, UserRole[]> = {
+  rekap_harian: ["admin"],
+  kondisi_keuangan: ["admin"],
+  pembagian_spp: ["admin"],
+  per_pos: ["admin"],
+  jurnal_umum: ["admin"],
+  jurnal_pmb: ["admin", "pembangunan"],
+  jurnal_kos: ["admin", "kosmakan"],
+  tabungan: ["admin", "tabungan"],
+  alumni: ["admin"],
+};
+
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const mode = searchParams.get("mode");
+
+  if (mode === "options") {
+    const auth = await requireApiSession(["admin", "pembangunan", "kosmakan", "tabungan"]);
+    if ("error" in auth) return auth.error;
+    const options = await getLaporanOptions();
+    return NextResponse.json({ ok: true, ...options });
+  }
+
+  const report = (searchParams.get("report") ?? "kondisi_keuangan") as ReportKind;
+  if (!(report in REPORT_ACL)) {
+    return NextResponse.json({ ok: false, message: "Jenis laporan tidak dikenal." }, { status: 400 });
+  }
+
+  const auth = await requireApiSession(REPORT_ACL[report]);
+  if ("error" in auth) return auth.error;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const firstOfMonth = `${today.slice(0, 8)}01`;
+  const tgl1 = searchParams.get("tgl1") || firstOfMonth;
+  const tgl2 = searchParams.get("tgl2") || today;
+  const tahunRaw = searchParams.get("tahun");
+  const idTahun =
+    tahunRaw && tahunRaw !== "all" && Number.isInteger(Number(tahunRaw))
+      ? Number(tahunRaw)
+      : null;
+  const kelasRaw = searchParams.get("kelas");
+  const idKelas =
+    kelasRaw && kelasRaw !== "all" && Number.isInteger(Number(kelasRaw))
+      ? Number(kelasRaw)
+      : null;
+
+  switch (report) {
+    case "rekap_harian":
+      return NextResponse.json({ ok: true, data: await getRekapHarian(tgl1, tgl2) });
+    case "kondisi_keuangan":
+      return NextResponse.json({ ok: true, data: await getKondisiKeuangan() });
+    case "pembagian_spp":
+      return NextResponse.json({ ok: true, data: await getPembagianSpp(idTahun, tgl1, tgl2) });
+    case "per_pos":
+      return NextResponse.json({ ok: true, data: await getPembayaranPerPos(idTahun) });
+    case "jurnal_umum":
+      return NextResponse.json({
+        ok: true,
+        data: await getRekapJurnalReport("umum", idTahun, tgl1, tgl2),
+      });
+    case "jurnal_pmb":
+      return NextResponse.json({
+        ok: true,
+        data: await getRekapJurnalReport("pmb", idTahun, tgl1, tgl2),
+      });
+    case "jurnal_kos":
+      return NextResponse.json({
+        ok: true,
+        data: await getRekapJurnalReport("kos", idTahun, tgl1, tgl2),
+      });
+    case "tabungan":
+      return NextResponse.json({ ok: true, data: await getRekapTabunganReport(tgl1, tgl2) });
+    case "alumni":
+      return NextResponse.json({ ok: true, data: await getAlumniReport(idKelas) });
+  }
+}
