@@ -1,7 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import Link from "next/link";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileSpreadsheet,
+  IdCard,
+  Pencil,
+  Plus,
+  Printer,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import { formatRupiah } from "@/lib/format";
 
 interface SantriRow {
@@ -71,6 +85,10 @@ export function SantriClient() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importErrors, setImportErrors] = useState<string[]>([]);
 
   const fetchSantri = useCallback(async () => {
     const params = new URLSearchParams({
@@ -205,6 +223,40 @@ export function SantriClient() {
     setQ(searchInput);
   }
 
+  async function handleImportExcel(e: FormEvent) {
+    e.preventDefault();
+    if (!importFile) return;
+    setImporting(true);
+    setImportErrors([]);
+    setBanner(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", importFile);
+      const res = await fetch("/api/master/santri/excel", {
+        method: "POST",
+        body: fd,
+      });
+      const json = (await res.json()) as {
+        ok: boolean;
+        message?: string;
+        errors?: string[];
+      };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.errors && json.errors.length > 0) {
+        setImportErrors(json.errors);
+      }
+      if (json.ok) {
+        await loadSantri();
+        if (!json.errors?.length) {
+          setImportModalOpen(false);
+          setImportFile(null);
+        }
+      }
+    } finally {
+      setImporting(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -214,14 +266,51 @@ export function SantriClient() {
             Total {total.toLocaleString("id-ID")} santri sesuai filter.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openAdd}
-          className="inline-flex w-fit items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
-        >
-          <Plus className="h-4 w-4" />
-          Tambah Santri
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setImportErrors([]);
+              setImportFile(null);
+              setImportModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Upload className="h-3.5 w-3.5 text-emerald-700" /> Import Excel
+          </button>
+          <a
+            href={`/api/master/santri/excel?q=${encodeURIComponent(q)}&idKelas=${encodeURIComponent(
+              idKelas
+            )}&statusSiswa=${encodeURIComponent(statusSiswa)}`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Download className="h-3.5 w-3.5 text-emerald-700" /> Export Excel
+          </a>
+          <Link
+            href={`/master/santri/cetak?mode=kartu&idKelas=${encodeURIComponent(
+              idKelas
+            )}&statusSiswa=${encodeURIComponent(statusSiswa)}`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <IdCard className="h-3.5 w-3.5 text-sky-700" /> Cetak Kartu
+          </Link>
+          <Link
+            href={`/master/santri/cetak?mode=daftar&idKelas=${encodeURIComponent(
+              idKelas
+            )}&statusSiswa=${encodeURIComponent(statusSiswa)}`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Printer className="h-3.5 w-3.5 text-slate-700" /> Cetak Daftar
+          </Link>
+          <button
+            type="button"
+            onClick={openAdd}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+          >
+            <Plus className="h-4 w-4" />
+            Tambah Santri
+          </button>
+        </div>
       </div>
 
       {banner && (
@@ -553,6 +642,74 @@ export function SantriClient() {
                   className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
                 >
                   Simpan Data Santri
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {importModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
+                <h3 className="text-base font-bold text-slate-900">Import Data Santri (Excel)</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mt-4 space-y-3 text-xs text-slate-600">
+              <p>
+                Unduh template Excel terlebih dahulu agar urutan kolom dan nama kelas sesuai dengan
+                sistem. Password awal santri baru otomatis diset sama dengan NIS (terenkripsi
+                bcrypt).
+              </p>
+              <a
+                href="/api/master/santri/excel?mode=template"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 font-semibold text-emerald-800 hover:bg-emerald-100"
+              >
+                <Download className="h-3.5 w-3.5" /> Unduh Template Santri (.xlsx)
+              </a>
+            </div>
+            <form onSubmit={handleImportExcel} className="mt-4 space-y-3">
+              <input
+                type="file"
+                accept=".xlsx"
+                required
+                onChange={(e) => setImportFile(e.target.files?.[0] ?? null)}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
+              />
+              {importErrors.length > 0 && (
+                <div className="max-h-32 overflow-y-auto rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-800">
+                  <p className="font-semibold">Catatan baris yang dilewati:</p>
+                  <ul className="mt-1 list-disc pl-4">
+                    {importErrors.map((err, i) => (
+                      <li key={i}>{err}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setImportModalOpen(false)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="submit"
+                  disabled={importing || !importFile}
+                  className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                >
+                  {importing ? "Mengimpor..." : "Proses Import"}
                 </button>
               </div>
             </form>

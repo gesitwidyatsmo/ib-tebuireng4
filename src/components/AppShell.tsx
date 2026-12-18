@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -8,6 +8,7 @@ import {
   BookOpen,
   Database,
   FileText,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -68,6 +69,10 @@ export function AppShell({
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [pwdModalOpen, setPwdModalOpen] = useState(false);
+  const [pwdForm, setPwdForm] = useState({ currentPassword: "", newPassword: "" });
+  const [pwdFeedback, setPwdFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [pwdSaving, setPwdSaving] = useState(false);
 
   const allowedItems = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
   const mobileTabs = allowedItems.filter((item) => item.mobileShortcut).slice(0, 4);
@@ -96,6 +101,28 @@ export function AppShell({
     } finally {
       router.replace("/login");
       router.refresh();
+    }
+  }
+
+  async function handleChangePassword(e: FormEvent) {
+    e.preventDefault();
+    setPwdSaving(true);
+    setPwdFeedback(null);
+    try {
+      const res = await fetch("/api/auth/password", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pwdForm),
+      });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setPwdFeedback({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        setPwdForm({ currentPassword: "", newPassword: "" });
+      }
+    } catch {
+      setPwdFeedback({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setPwdSaving(false);
     }
   }
 
@@ -160,12 +187,24 @@ export function AppShell({
         })}
       </nav>
 
-      <div className="border-t border-emerald-900/80 p-3">
+      <div className="space-y-1 border-t border-emerald-900/80 p-3">
+        <button
+          type="button"
+          onClick={() => {
+            setDrawerOpen(false);
+            setPwdFeedback(null);
+            setPwdModalOpen(true);
+          }}
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-emerald-100/85 transition hover:bg-emerald-900/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+        >
+          <KeyRound className="h-4 w-4 shrink-0" />
+          <span>Ganti Password</span>
+        </button>
         <button
           type="button"
           onClick={handleLogout}
           disabled={loggingOut}
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-rose-200 transition hover:bg-rose-950/60 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 disabled:opacity-60"
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-rose-200 transition hover:bg-rose-950/60 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 disabled:opacity-60"
         >
           <LogOut className="h-4 w-4 shrink-0" />
           <span>{loggingOut ? "Keluar..." : "Keluar"}</span>
@@ -303,6 +342,86 @@ export function AppShell({
           </button>
         </div>
       </nav>
+
+      {pwdModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ganti Password Akun"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 print:hidden"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-emerald-700" />
+                <h2 className="text-sm font-bold text-slate-900">Ganti Password Akun</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPwdModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleChangePassword} className="mt-4 space-y-3">
+              {pwdFeedback && (
+                <div
+                  className={`rounded-xl border px-3 py-2 text-xs ${
+                    pwdFeedback.type === "ok"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                      : "border-rose-200 bg-rose-50 text-rose-800"
+                  }`}
+                >
+                  {pwdFeedback.text}
+                </div>
+              )}
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Password Saat Ini
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={pwdForm.currentPassword}
+                  onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Password Baru (min. 4 karakter)
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={4}
+                  maxLength={50}
+                  value={pwdForm.newPassword}
+                  onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPwdModalOpen(false)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="submit"
+                  disabled={pwdSaving}
+                  className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                >
+                  {pwdSaving ? "Menyimpan..." : "Simpan Password"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

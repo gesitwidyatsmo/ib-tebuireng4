@@ -25,18 +25,24 @@ interface TabDef {
   hasPeriod: boolean;
   hasTahun: boolean;
   hasKelas: boolean;
+  hasTriwulan?: boolean;
+  hasKet?: boolean;
 }
 
 const REPORT_TABS: TabDef[] = [
   { id: "kondisi_keuangan", label: "Kondisi Keuangan", roles: ["admin"], hasPeriod: false, hasTahun: false, hasKelas: false },
-  { id: "rekap_harian", label: "Rekap Penerimaan", roles: ["admin"], hasPeriod: true, hasTahun: false, hasKelas: false },
+  { id: "rekap_harian", label: "Rekap Penerimaan", roles: ["admin", "pembayaran"], hasPeriod: true, hasTahun: false, hasKelas: false },
+  { id: "histori_pembayaran", label: "Histori Pembayaran", roles: ["admin", "pembayaran"], hasPeriod: true, hasTahun: false, hasKelas: true },
+  { id: "per_kelas", label: "Pemb. Per Kelas", roles: ["admin", "pembayaran"], hasPeriod: false, hasTahun: true, hasKelas: true },
+  { id: "per_bulan", label: "Pemb. Per Bulan", roles: ["admin", "pembayaran"], hasPeriod: false, hasTahun: true, hasKelas: true, hasKet: true },
+  { id: "tagihan_santri", label: "Tagihan / Triwulan", roles: ["admin", "pembayaran"], hasPeriod: false, hasTahun: true, hasKelas: true, hasTriwulan: true },
   { id: "pembagian_spp", label: "Pembagian SPP", roles: ["admin"], hasPeriod: true, hasTahun: true, hasKelas: false },
   { id: "per_pos", label: "Rekap per Pos Bayar", roles: ["admin"], hasPeriod: false, hasTahun: true, hasKelas: false },
   { id: "jurnal_umum", label: "Jurnal Umum", roles: ["admin"], hasPeriod: true, hasTahun: true, hasKelas: false },
   { id: "jurnal_pmb", label: "Jurnal PMB", roles: ["admin", "pembangunan"], hasPeriod: true, hasTahun: true, hasKelas: false },
   { id: "jurnal_kos", label: "Jurnal Kos Makan", roles: ["admin", "kosmakan"], hasPeriod: true, hasTahun: true, hasKelas: false },
   { id: "tabungan", label: "Rekap Tabungan", roles: ["admin", "tabungan"], hasPeriod: true, hasTahun: false, hasKelas: false },
-  { id: "alumni", label: "Data Alumni / Mutasi", roles: ["admin"], hasPeriod: false, hasTahun: false, hasKelas: true },
+  { id: "alumni", label: "Alumni & Tagihan", roles: ["admin"], hasPeriod: false, hasTahun: false, hasKelas: true },
 ];
 
 function getDefaultDates() {
@@ -46,6 +52,7 @@ function getDefaultDates() {
 }
 
 function getDefaultTab(role: UserRole): ReportKind {
+  if (role === "pembayaran") return "rekap_harian";
   if (role === "pembangunan") return "jurnal_pmb";
   if (role === "kosmakan") return "jurnal_kos";
   if (role === "tabungan") return "tabungan";
@@ -64,6 +71,8 @@ export function LaporanClient({ role }: { role: UserRole }) {
   const [tgl2, setTgl2] = useState(today);
   const [tahun, setTahun] = useState("all");
   const [kelas, setKelas] = useState("all");
+  const [triwulan, setTriwulan] = useState("all");
+  const [ketFilter, setKetFilter] = useState("");
 
   const [tahunList, setTahunList] = useState<TahunOption[]>([]);
   const [kelasList, setKelasList] = useState<KelasOption[]>([]);
@@ -81,7 +90,9 @@ export function LaporanClient({ role }: { role: UserRole }) {
     pTgl1: string,
     pTgl2: string,
     pTahun: string,
-    pKelas: string
+    pKelas: string,
+    pTriwulan = triwulan,
+    pKet = ketFilter
   ) {
     const sp = new URLSearchParams({
       report: tab,
@@ -89,6 +100,8 @@ export function LaporanClient({ role }: { role: UserRole }) {
       tgl2: pTgl2,
       tahun: pTahun,
       kelas: pKelas,
+      triwulan: pTriwulan,
+      ket: pKet,
     });
     return sp.toString();
   }
@@ -98,12 +111,16 @@ export function LaporanClient({ role }: { role: UserRole }) {
     pTgl1 = tgl1,
     pTgl2 = tgl2,
     pTahun = tahun,
-    pKelas = kelas
+    pKelas = kelas,
+    pTriwulan = triwulan,
+    pKet = ketFilter
   ) {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/laporan?${buildQueryString(tab, pTgl1, pTgl2, pTahun, pKelas)}`);
+      const res = await fetch(
+        `/api/laporan?${buildQueryString(tab, pTgl1, pTgl2, pTahun, pKelas, pTriwulan, pKet)}`
+      );
       const json = await res.json();
       if (!res.ok || !json.ok) {
         setError(json.message ?? "Gagal memuat laporan.");
@@ -121,11 +138,18 @@ export function LaporanClient({ role }: { role: UserRole }) {
   useEffect(() => {
     let active = true;
     const initialTab = getDefaultTab(role);
+    const sp = new URLSearchParams({
+      report: initialTab,
+      tgl1: first,
+      tgl2: today,
+      tahun: "all",
+      kelas: "all",
+      triwulan: "all",
+      ket: "",
+    });
     Promise.all([
       fetch("/api/laporan?mode=options").then((r) => r.json()),
-      fetch(`/api/laporan?${buildQueryString(initialTab, first, today, "all", "all")}`).then((r) =>
-        r.json()
-      ),
+      fetch(`/api/laporan?${sp.toString()}`).then((r) => r.json()),
     ])
       .then(([optJson, repJson]) => {
         if (!active) return;
@@ -156,7 +180,7 @@ export function LaporanClient({ role }: { role: UserRole }) {
     void loadReport(nextTab, tgl1, tgl2, tahun, kelas);
   }
 
-  const queryParams = buildQueryString(activeTab, tgl1, tgl2, tahun, kelas);
+  const queryParams = buildQueryString(activeTab, tgl1, tgl2, tahun, kelas, triwulan, ketFilter);
   const cetakHref = `/laporan/cetak?${queryParams}`;
   const exportHref = `/api/laporan/export?${queryParams}`;
 
@@ -210,7 +234,11 @@ export function LaporanClient({ role }: { role: UserRole }) {
       </div>
 
       {/* Filter Bar */}
-      {(currentTabDef?.hasPeriod || currentTabDef?.hasTahun || currentTabDef?.hasKelas) && (
+      {(currentTabDef?.hasPeriod ||
+        currentTabDef?.hasTahun ||
+        currentTabDef?.hasKelas ||
+        currentTabDef?.hasTriwulan ||
+        currentTabDef?.hasKet) && (
         <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
           {currentTabDef.hasPeriod && (
             <>
@@ -253,7 +281,7 @@ export function LaporanClient({ role }: { role: UserRole }) {
           )}
           {currentTabDef.hasKelas && (
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Kelas Terakhir</label>
+              <label className="mb-1 block text-xs font-medium text-slate-600">Kelas</label>
               <select
                 value={kelas}
                 onChange={(e) => setKelas(e.target.value)}
@@ -266,6 +294,36 @@ export function LaporanClient({ role }: { role: UserRole }) {
                   </option>
                 ))}
               </select>
+            </div>
+          )}
+          {currentTabDef.hasTriwulan && (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">Triwulan Bulanan</label>
+              <select
+                value={triwulan}
+                onChange={(e) => setTriwulan(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-800"
+              >
+                <option value="all">Semua Bulan</option>
+                <option value="1">Triwulan 1 (Jul–Sep)</option>
+                <option value="2">Triwulan 2 (Okt–Des)</option>
+                <option value="3">Triwulan 3 (Jan–Mar)</option>
+                <option value="4">Triwulan 4 (Apr–Jun)</option>
+              </select>
+            </div>
+          )}
+          {currentTabDef.hasKet && (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">
+                Kategori Santri (KIP/dll)
+              </label>
+              <input
+                type="text"
+                value={ketFilter}
+                onChange={(e) => setKetFilter(e.target.value)}
+                placeholder="Semua (mis. KIP)"
+                className="w-36 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-800"
+              />
             </div>
           )}
           <button
@@ -743,6 +801,275 @@ function ReportPreview({ tab, data }: { tab: ReportKind; data: Record<string, un
     );
   }
 
+  if (tab === "per_kelas") {
+    const rows =
+      (data.rows as Array<{
+        idKelas: number;
+        nmKelas: string;
+        tagihanBulanan: number;
+        masukBulanan: number;
+        tagihanBebas: number;
+        masukBebas: number;
+        totalTagihan: number;
+        totalMasuk: number;
+        sisa: number;
+        persen: number;
+      }>) ?? [];
+    return (
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+            <span className="text-slate-600">Total Tagihan</span>
+            <p className="font-bold text-slate-900">{formatRupiah(Number(data.totalTagihan ?? 0))}</p>
+          </div>
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm">
+            <span className="text-emerald-700">Total Masuk</span>
+            <p className="font-bold text-emerald-900">{formatRupiah(Number(data.totalMasuk ?? 0))}</p>
+          </div>
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm">
+            <span className="text-rose-700">Sisa Tunggakan</span>
+            <p className="font-bold text-rose-900">{formatRupiah(Number(data.totalSisa ?? 0))}</p>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="py-2 pr-3">Kelas</th>
+                <th className="py-2 px-3 text-right">Bulanan Masuk</th>
+                <th className="py-2 px-3 text-right">Bebas Masuk</th>
+                <th className="py-2 px-3 text-right">Total Tagihan</th>
+                <th className="py-2 px-3 text-right">Sisa</th>
+                <th className="py-2 pl-3 text-right">Capaian</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((r) => (
+                <tr key={r.idKelas}>
+                  <td className="py-2 pr-3 font-medium text-slate-800">{r.nmKelas}</td>
+                  <td className="py-2 px-3 text-right text-slate-700">{formatRupiah(r.masukBulanan)}</td>
+                  <td className="py-2 px-3 text-right text-slate-700">{formatRupiah(r.masukBebas)}</td>
+                  <td className="py-2 px-3 text-right text-slate-700">{formatRupiah(r.totalTagihan)}</td>
+                  <td className="py-2 px-3 text-right font-semibold text-rose-600">{formatRupiah(r.sisa)}</td>
+                  <td className="py-2 pl-3 text-right font-semibold text-emerald-700">{r.persen}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
+  if (tab === "per_bulan") {
+    const rows =
+      (data.rows as Array<{
+        idBulan: string;
+        nmBulan: string;
+        totalTagihanItem: number;
+        itemLunas: number;
+        nominalTagihan: number;
+        nominalLunas: number;
+        sisaTagihan: number;
+      }>) ?? [];
+    return (
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+            <span className="text-slate-600">Total Tagihan Bulanan</span>
+            <p className="font-bold text-slate-900">{formatRupiah(Number(data.totalTagihan ?? 0))}</p>
+          </div>
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm">
+            <span className="text-emerald-700">Total Lunas</span>
+            <p className="font-bold text-emerald-900">{formatRupiah(Number(data.totalLunas ?? 0))}</p>
+          </div>
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm">
+            <span className="text-rose-700">Sisa Belum Bayar</span>
+            <p className="font-bold text-rose-900">{formatRupiah(Number(data.totalSisa ?? 0))}</p>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="py-2 pr-3">Bulan</th>
+                <th className="py-2 px-3 text-right">Item Lunas / Total</th>
+                <th className="py-2 px-3 text-right">Nominal Tagihan</th>
+                <th className="py-2 px-3 text-right">Nominal Lunas</th>
+                <th className="py-2 pl-3 text-right">Sisa</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((r) => (
+                <tr key={r.idBulan}>
+                  <td className="py-2 pr-3 font-medium text-slate-800">{r.nmBulan}</td>
+                  <td className="py-2 px-3 text-right text-slate-600">
+                    {r.itemLunas} / {r.totalTagihanItem}
+                  </td>
+                  <td className="py-2 px-3 text-right text-slate-700">{formatRupiah(r.nominalTagihan)}</td>
+                  <td className="py-2 px-3 text-right font-semibold text-emerald-700">
+                    {formatRupiah(r.nominalLunas)}
+                  </td>
+                  <td className="py-2 pl-3 text-right font-semibold text-rose-600">
+                    {formatRupiah(r.sisaTagihan)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
+  if (tab === "tagihan_santri") {
+    const rows =
+      (data.rows as Array<{
+        idSiswa: number;
+        nisSiswa: string;
+        nmSiswa: string;
+        nmKelas: string;
+        nmOrtu: string;
+        noHpOrtu: string;
+        tunggakanBulanan: number;
+        tunggakanBebas: number;
+        totalTunggakan: number;
+      }>) ?? [];
+    return (
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+            <span className="text-slate-600">Tunggakan Bulanan</span>
+            <p className="font-bold text-slate-900">{formatRupiah(Number(data.totalBulanan ?? 0))}</p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+            <span className="text-slate-600">Tunggakan Bebas</span>
+            <p className="font-bold text-slate-900">{formatRupiah(Number(data.totalBebas ?? 0))}</p>
+          </div>
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm">
+            <span className="text-rose-700">Total Tagihan Santri ({rows.length} santri)</span>
+            <p className="font-bold text-rose-900">{formatRupiah(Number(data.totalSemua ?? 0))}</p>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="py-2 pr-3">NIS</th>
+                <th className="py-2 px-3">Santri</th>
+                <th className="py-2 px-3">Kelas</th>
+                <th className="py-2 px-3 text-right">Bulanan</th>
+                <th className="py-2 px-3 text-right">Bebas</th>
+                <th className="py-2 pl-3 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-slate-400">
+                    Tidak ada tunggakan sesuai filter.
+                  </td>
+                </tr>
+              ) : (
+                rows.map((r) => (
+                  <tr key={r.idSiswa}>
+                    <td className="py-2 pr-3 font-mono text-xs text-slate-600">{r.nisSiswa}</td>
+                    <td className="py-2 px-3 font-medium text-slate-800">{r.nmSiswa}</td>
+                    <td className="py-2 px-3 text-slate-600">{r.nmKelas}</td>
+                    <td className="py-2 px-3 text-right text-slate-700">
+                      {formatRupiah(r.tunggakanBulanan)}
+                    </td>
+                    <td className="py-2 px-3 text-right text-slate-700">
+                      {formatRupiah(r.tunggakanBebas)}
+                    </td>
+                    <td className="py-2 pl-3 text-right font-bold text-rose-700">
+                      {formatRupiah(r.totalTunggakan)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
+  if (tab === "histori_pembayaran") {
+    const rows =
+      (data.rows as Array<{
+        idTx: string;
+        tipe: string;
+        tanggal: string;
+        nisSiswa: string;
+        nmSiswa: string;
+        nmKelas: string;
+        nmJenisBayar: string;
+        detail: string;
+        caraBayar: string;
+        nominal: number;
+      }>) ?? [];
+    return (
+      <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm">
+            <span className="text-emerald-700">Tunai</span>
+            <p className="font-bold text-emerald-900">{formatRupiah(Number(data.totalTunai ?? 0))}</p>
+          </div>
+          <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm">
+            <span className="text-sky-700">Transfer</span>
+            <p className="font-bold text-sky-900">{formatRupiah(Number(data.totalTransfer ?? 0))}</p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+            <span className="text-slate-600">Total ({rows.length} transaksi)</span>
+            <p className="font-bold text-slate-900">{formatRupiah(Number(data.totalNominal ?? 0))}</p>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="py-2 pr-3">Tanggal</th>
+                <th className="py-2 px-3">Santri</th>
+                <th className="py-2 px-3">Pembayaran</th>
+                <th className="py-2 px-3">Cara</th>
+                <th className="py-2 pl-3 text-right">Nominal</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-6 text-center text-slate-400">
+                    Tidak ada histori pembayaran pada periode ini.
+                  </td>
+                </tr>
+              ) : (
+                rows.map((r) => (
+                  <tr key={r.idTx}>
+                    <td className="py-2 pr-3 text-slate-600">{r.tanggal}</td>
+                    <td className="py-2 px-3">
+                      <p className="font-medium text-slate-800">{r.nmSiswa}</p>
+                      <p className="text-xs text-slate-500">
+                        {r.nisSiswa} · {r.nmKelas}
+                      </p>
+                    </td>
+                    <td className="py-2 px-3 text-slate-700">
+                      {r.nmJenisBayar} ({r.detail})
+                    </td>
+                    <td className="py-2 px-3 text-slate-600">{r.caraBayar}</td>
+                    <td className="py-2 pl-3 text-right font-semibold text-emerald-700">
+                      {formatRupiah(r.nominal)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
   // alumni (data is array in /api/laporan response!)
   const alumniRows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
   return (
@@ -755,13 +1082,14 @@ function ReportPreview({ tab, data }: { tab: ReportKind; data: Record<string, un
             <th className="py-2 px-3">Kelas</th>
             <th className="py-2 px-3">Status</th>
             <th className="py-2 px-3">Wali</th>
-            <th className="py-2 pl-3 text-right">Saldo Tabungan</th>
+            <th className="py-2 px-3 text-right">Saldo Tabungan</th>
+            <th className="py-2 pl-3 text-right">Sisa Tunggakan</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
           {alumniRows.length === 0 ? (
             <tr>
-              <td colSpan={6} className="py-6 text-center text-slate-400">
+              <td colSpan={7} className="py-6 text-center text-slate-400">
                 Tidak ada data alumni / mutasi keluar.
               </td>
             </tr>
@@ -779,8 +1107,11 @@ function ReportPreview({ tab, data }: { tab: ReportKind; data: Record<string, un
                 <td className="py-2 px-3 text-slate-600">
                   {String(r.nmOrtu ?? "-")} ({String(r.noHpOrtu ?? "-")})
                 </td>
-                <td className="py-2 pl-3 text-right font-semibold text-slate-800">
+                <td className="py-2 px-3 text-right font-semibold text-slate-800">
                   {formatRupiah(Number(r.saldo ?? 0))}
+                </td>
+                <td className="py-2 pl-3 text-right font-semibold text-rose-700">
+                  {formatRupiah(Number(r.totalTunggakan ?? 0))}
                 </td>
               </tr>
             ))

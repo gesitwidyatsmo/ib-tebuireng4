@@ -19,7 +19,7 @@ const patchSchema = z.object({
 });
 
 export async function GET() {
-  const auth = await requireApiSession(["admin", "masterdata"]);
+  const auth = await requireApiSession(["admin", "masterdata", "pembayaran"]);
   if ("error" in auth) return auth.error;
 
   const rows = await db

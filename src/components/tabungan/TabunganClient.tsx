@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowDownLeft, ArrowUpRight, Coins, Plus, Search, Trash2, Users } from "lucide-react";
+import Link from "next/link";
+import { ArrowDownLeft, ArrowUpRight, Coins, Download, Plus, Printer, Search, Trash2, Users } from "lucide-react";
 import { formatRupiah } from "@/lib/format";
 
 interface NasabahRow {
@@ -32,6 +33,8 @@ export function TabunganClient() {
   const [txRows, setTxRows] = useState<TransaksiRow[]>([]);
   const [nasabahRows, setNasabahRows] = useState<NasabahRow[]>([]);
   const [nasabahQuery, setNasabahQuery] = useState("");
+  const [filterTgl1, setFilterTgl1] = useState("");
+  const [filterTgl2, setFilterTgl2] = useState("");
 
   // New transaction form
   const [searchSantri, setSearchSantri] = useState("");
@@ -45,7 +48,10 @@ export function TabunganClient() {
   });
 
   const reloadTx = useCallback(async () => {
-    const res = await fetch("/api/tabungan");
+    const sp = new URLSearchParams();
+    if (filterTgl1) sp.set("tgl1", filterTgl1);
+    if (filterTgl2) sp.set("tgl2", filterTgl2);
+    const res = await fetch(`/api/tabungan?${sp.toString()}`);
     const json = (await res.json()) as {
       ok: boolean;
       data?: TransaksiRow[];
@@ -55,7 +61,7 @@ export function TabunganClient() {
       setTxRows(json.data ?? []);
       if (json.summary) setSummary(json.summary);
     }
-  }, []);
+  }, [filterTgl1, filterTgl2]);
 
   const reloadNasabah = useCallback(async (q: string) => {
     const res = await fetch(`/api/tabungan?mode=nasabah&q=${encodeURIComponent(q)}`);
@@ -65,7 +71,10 @@ export function TabunganClient() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/tabungan")
+    const sp = new URLSearchParams();
+    if (filterTgl1) sp.set("tgl1", filterTgl1);
+    if (filterTgl2) sp.set("tgl2", filterTgl2);
+    fetch(`/api/tabungan?${sp.toString()}`)
       .then((r) => r.json())
       .then(
         (json: {
@@ -81,7 +90,7 @@ export function TabunganClient() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [filterTgl1, filterTgl2]);
 
   useEffect(() => {
     if (tab !== "nasabah") return;
@@ -270,12 +279,20 @@ export function TabunganClient() {
               )}
 
               {selectedSantri && (
-                <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs">
-                  <p className="font-bold text-slate-900">{selectedSantri.nmSiswa}</p>
-                  <p className="text-slate-600">
-                    NIS {selectedSantri.nisSiswa} · {selectedSantri.nmKelas ?? "-"} · Saldo:{" "}
-                    <strong>{formatRupiah(selectedSantri.saldo)}</strong>
-                  </p>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs">
+                  <div>
+                    <p className="font-bold text-slate-900">{selectedSantri.nmSiswa}</p>
+                    <p className="text-slate-600">
+                      NIS {selectedSantri.nisSiswa} · {selectedSantri.nmKelas ?? "-"} · Saldo:{" "}
+                      <strong>{formatRupiah(selectedSantri.saldo)}</strong>
+                    </p>
+                  </div>
+                  <Link
+                    href={`/tabungan/cetak?idSiswa=${selectedSantri.idSiswa}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                  >
+                    <Printer className="h-3.5 w-3.5" /> Cetak Buku
+                  </Link>
                 </div>
               )}
 
@@ -340,8 +357,36 @@ export function TabunganClient() {
             </div>
 
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs lg:col-span-3">
-              <div className="border-b border-slate-100 px-5 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
                 <h2 className="text-sm font-bold text-slate-900">Riwayat Transaksi Tabungan</h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="date"
+                    value={filterTgl1}
+                    onChange={(e) => setFilterTgl1(e.target.value)}
+                    aria-label="Dari tanggal"
+                    className="rounded-lg border border-slate-300 px-2 py-1 text-xs"
+                  />
+                  <input
+                    type="date"
+                    value={filterTgl2}
+                    onChange={(e) => setFilterTgl2(e.target.value)}
+                    aria-label="Sampai tanggal"
+                    className="rounded-lg border border-slate-300 px-2 py-1 text-xs"
+                  />
+                  <a
+                    href={`/api/tabungan?tgl1=${encodeURIComponent(filterTgl1)}&tgl2=${encodeURIComponent(filterTgl2)}&export=xlsx`}
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-800"
+                  >
+                    <Download className="h-3 w-3" /> Excel
+                  </a>
+                  <Link
+                    href={`/tabungan/cetak?tgl1=${encodeURIComponent(filterTgl1)}&tgl2=${encodeURIComponent(filterTgl2)}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <Printer className="h-3 w-3" /> Cetak
+                  </Link>
+                </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
@@ -393,15 +438,23 @@ export function TabunganClient() {
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="relative max-w-md">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={nasabahQuery}
-              onChange={(e) => setNasabahQuery(e.target.value)}
-              placeholder="Cari NIS atau nama nasabah..."
-              className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm"
-            />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative max-w-md flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={nasabahQuery}
+                onChange={(e) => setNasabahQuery(e.target.value)}
+                placeholder="Cari NIS atau nama nasabah..."
+                className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm"
+              />
+            </div>
+            <a
+              href={`/api/tabungan?mode=nasabah&q=${encodeURIComponent(nasabahQuery)}&export=xlsx`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+            >
+              <Download className="h-3.5 w-3.5" /> Export Saldo Excel
+            </a>
           </div>
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
             <div className="overflow-x-auto">
@@ -427,16 +480,24 @@ export function TabunganClient() {
                         {formatRupiah(n.saldo)}
                       </td>
                       <td className="px-4 py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedSantri(n);
-                            setTab("transaksi");
-                          }}
-                          className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
-                        >
-                          Setor / Tarik
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <Link
+                            href={`/tabungan/cetak?idSiswa=${n.idSiswa}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            <Printer className="h-3.5 w-3.5" /> Buku
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedSantri(n);
+                              setTab("transaksi");
+                            }}
+                            className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                          >
+                            Setor / Tarik
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

@@ -32,8 +32,10 @@ async function SlipContent({
   if (tipe === "bulanan") {
     const rawSiswa = pickParam(sp.siswa) ?? pickParam(sp.idSiswa);
     const rawJenis = pickParam(sp.jenis) ?? pickParam(sp.idJenisBayar);
+    const rawIdBulanan = pickParam(sp.idBulanan);
     const idSiswa = session.role === "santri" ? session.idSiswa ?? 0 : Number(rawSiswa ?? 0);
     const idJenis = Number(rawJenis ?? 0);
+    const filterBulananId = rawIdBulanan ? Number(rawIdBulanan) : null;
 
     if (
       session.role === "santri" &&
@@ -55,10 +57,15 @@ async function SlipContent({
       );
     }
 
-    const { identitas: idt, student, rows } = await getSlipBulanan(idSiswa, idJenis);
+    const { identitas: idt, student, rows: allRows } = await getSlipBulanan(idSiswa, idJenis);
     if (!student) notFound();
 
-    const firstRow = rows[0];
+    const rows =
+      filterBulananId && Number.isInteger(filterBulananId)
+        ? allRows.filter((r) => Number(r.idTagihanBulanan) === filterBulananId)
+        : allRows;
+    const firstRow = rows[0] ?? allRows[0];
+    const isSingle = Boolean(filterBulananId && rows.length === 1);
     const totalTagihan = rows.reduce((s, r) => s + Number(r.jumlahBayar ?? 0), 0);
     const totalTerbayar = rows.reduce(
       (s, r) => (String(r.statusBayar) === "1" ? s + Number(r.jumlahBayar ?? 0) : s),
@@ -86,7 +93,9 @@ async function SlipContent({
                 {[idt?.alamat, idt?.kabupaten, idt?.propinsi].filter(Boolean).join(", ")}
               </p>
               <p className="mt-1 text-xs font-bold uppercase tracking-wider text-emerald-800">
-                BUKTI PEMBAYARAN TAGIHAN BULANAN
+                {isSingle
+                  ? "KUITANSI PEMBAYARAN TAGIHAN BULANAN"
+                  : "BUKTI PEMBAYARAN TAGIHAN BULANAN"}
               </p>
             </div>
           </div>
@@ -178,7 +187,9 @@ async function SlipContent({
 
   // tipe === "bebas"
   const rawId = pickParam(sp.id) ?? pickParam(sp.idTagihanBebas);
+  const rawBayarId = pickParam(sp.bayarId);
   const idTagihanBebas = Number(rawId ?? 0);
+  const filterBayarId = rawBayarId ? Number(rawBayarId) : null;
   if (!Number.isInteger(idTagihanBebas) || idTagihanBebas <= 0) {
     return (
       <div className="mx-auto max-w-3xl">
@@ -190,16 +201,22 @@ async function SlipContent({
     );
   }
 
-  const { identitas: idt, info, history } = await getSlipBebas(idTagihanBebas);
+  const { identitas: idt, info, history: allHistory } = await getSlipBebas(idTagihanBebas);
   if (!info) notFound();
 
   if (session.role === "santri" && Number(info.idSiswa) !== session.idSiswa) {
     redirect("/dashboard?error=forbidden");
   }
 
+  const history =
+    filterBayarId && Number.isInteger(filterBayarId)
+      ? allHistory.filter((h) => Number(h.idTagihanBebasBayar) === filterBayarId)
+      : allHistory;
+  const isSingleBayar = Boolean(filterBayarId && history.length === 1);
   const totalTagihan = Number(info.totalTagihan ?? 0);
+  const totalBayarSemua = allHistory.reduce((s, h) => s + Number(h.jumlahBayar ?? 0), 0);
   const totalBayar = history.reduce((s, h) => s + Number(h.jumlahBayar ?? 0), 0);
-  const sisa = Math.max(0, totalTagihan - totalBayar);
+  const sisa = Math.max(0, totalTagihan - totalBayarSemua);
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -221,7 +238,7 @@ async function SlipContent({
               {[idt?.alamat, idt?.kabupaten, idt?.propinsi].filter(Boolean).join(", ")}
             </p>
             <p className="mt-1 text-xs font-bold uppercase tracking-wider text-emerald-800">
-              SLIP ANGSURAN / TAGIHAN BEBAS
+              {isSingleBayar ? "KUITANSI PEMBAYARAN ANGSURAN" : "SLIP ANGSURAN / TAGIHAN BEBAS"}
             </p>
           </div>
         </div>
@@ -297,7 +314,7 @@ async function SlipContent({
           <tfoot>
             <tr className="bg-slate-50 font-bold">
               <td colSpan={2} className="border border-slate-300 px-2 py-1.5">
-                TOTAL TERBAYAR
+                {isSingleBayar ? "NOMINAL KUITANSI INI" : "TOTAL TERBAYAR"}
               </td>
               <td className="border border-slate-300 px-2 py-1.5 text-right">
                 {formatRupiah(totalBayar)}

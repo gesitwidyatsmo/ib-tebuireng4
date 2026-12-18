@@ -129,7 +129,7 @@ export const NAV_ITEMS: NavItem[] = [
     mobileLabel: "Laporan",
     href: "/laporan",
     icon: "filetext",
-    roles: ["admin", "pembangunan", "kosmakan", "tabungan"],
+    roles: ["admin", "pembayaran", "pembangunan", "kosmakan", "tabungan"],
     mobileShortcut: true,
   },
   // Portal Santri (gabungan menu-siswa + apknew)
@@ -174,15 +174,24 @@ export const NAV_ITEMS: NavItem[] = [
   },
 ];
 
-export function normalizeUserRole(rawLevel: string | null | undefined): UserRole {
+const STAFF_ROLES: readonly UserRole[] = [
+  "admin",
+  "masterdata",
+  "pembayaran",
+  "pembangunan",
+  "kosmakan",
+  "tabungan",
+];
+
+export function normalizeUserRole(rawLevel: string | null | undefined): UserRole | null {
   const val = (rawLevel ?? "").trim().toLowerCase();
-  if ((USER_ROLES as readonly string[]).includes(val)) {
+  if (STAFF_ROLES.includes(val as UserRole)) {
     return val as UserRole;
   }
   if (val === "operator") {
     return "pembayaran";
   }
-  return "admin";
+  return null;
 }
 
 const ROUTE_ACL: Array<{ prefix: string; roles: UserRole[] }> = [
@@ -195,7 +204,7 @@ const ROUTE_ACL: Array<{ prefix: string; roles: UserRole[] }> = [
   { prefix: "/jurnal/kos", roles: ["admin", "kosmakan"] },
   { prefix: "/jurnal", roles: ["admin", "pembangunan", "kosmakan"] },
   { prefix: "/tabungan", roles: ["admin", "tabungan"] },
-  { prefix: "/laporan", roles: ["admin", "pembangunan", "kosmakan", "tabungan"] },
+  { prefix: "/laporan", roles: ["admin", "pembayaran", "pembangunan", "kosmakan", "tabungan"] },
   { prefix: "/slip", roles: ["admin", "pembayaran", "santri"] },
   { prefix: "/santri", roles: ["santri", "admin"] },
   { prefix: "/pengaturan", roles: ["admin"] },

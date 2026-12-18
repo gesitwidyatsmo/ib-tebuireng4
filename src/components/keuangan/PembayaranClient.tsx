@@ -5,8 +5,11 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   AlertCircle,
+  CalendarClock,
   CheckCircle2,
+  Download,
   Eye,
+  MessageCircle,
   Printer,
   Receipt,
   Trash2,
@@ -94,9 +97,35 @@ interface TunggakanRow {
   nisSiswa: string;
   nmSiswa: string;
   nmKelas: string;
+  nmOrtu?: string;
+  noHpOrtu?: string;
   tunggakanBulanan: number;
   tunggakanBebas: number;
   totalTunggakan: number;
+}
+
+interface RekapKasirItem {
+  idTx: number;
+  tipe: string;
+  tgl: string;
+  waktu: string;
+  idSiswa: number;
+  nisSiswa: string;
+  nmSiswa: string;
+  nmKelas: string;
+  idJenisBayar: number;
+  nmJenisBayar: string;
+  keterangan: string;
+  nominal: number;
+  caraBayar: string;
+  idTagihanBebas?: number;
+}
+
+function buildWaLink(rawPhone: string | null | undefined, message: string): string | null {
+  const digits = (rawPhone ?? "").replace(/[^0-9]/g, "");
+  if (!digits) return null;
+  const normalized = digits.startsWith("0") ? `62${digits.slice(1)}` : digits;
+  return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
 }
 
 interface KelasOption {
@@ -110,7 +139,7 @@ interface TahunOption {
 }
 
 export function PembayaranClient() {
-  const [tab, setTab] = useState<"kasir" | "verifikasi" | "tunggakan">("kasir");
+  const [tab, setTab] = useState<"kasir" | "verifikasi" | "tunggakan" | "rekap_harian">("kasir");
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const [tahunList, setTahunList] = useState<TahunOption[]>([]);
@@ -124,6 +153,9 @@ export function PembayaranClient() {
     nmSiswa: string | null;
     nmKelas: string | null;
     saldo: number;
+    nmOrtu?: string | null;
+    noHpOrtu?: string | null;
+    noHpSiswa?: string | null;
   } | null>(null);
   const [kasirTahun, setKasirTahun] = useState("all");
   const [bulananGroups, setBulananGroups] = useState<BulananSummary[]>([]);
@@ -161,6 +193,21 @@ export function PembayaranClient() {
   const [tunggakanTahun, setTunggakanTahun] = useState("all");
   const [tunggakanRows, setTunggakanRows] = useState<TunggakanRow[]>([]);
 
+  // Rekap Kasir Harian
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const [rekapTgl1, setRekapTgl1] = useState(todayStr);
+  const [rekapTgl2, setRekapTgl2] = useState(todayStr);
+  const [rekapItems, setRekapItems] = useState<RekapKasirItem[]>([]);
+  const [rekapSummary, setRekapSummary] = useState({
+    totalTunai: 0,
+    totalTransfer: 0,
+    totalKeseluruhan: 0,
+    jumlahTransaksi: 0,
+  });
+  const [rekapLoadedKey, setRekapLoadedKey] = useState<string>("");
+  const currentRekapKey = `${rekapTgl1}|${rekapTgl2}`;
+  const rekapLoading = tab === "rekap_harian" && rekapLoadedKey !== currentRekapKey;
+
   useEffect(() => {
     let active = true;
     Promise.all([
@@ -190,6 +237,9 @@ export function PembayaranClient() {
         nmSiswa: string | null;
         nmKelas: string | null;
         saldo: number;
+        nmOrtu?: string | null;
+        noHpOrtu?: string | null;
+        noHpSiswa?: string | null;
       };
       bulanan?: BulananSummary[];
       bebas?: BebasSummary[];
@@ -282,6 +332,43 @@ export function PembayaranClient() {
       active = false;
     };
   }, [tab, tunggakanKelas, tunggakanTahun]);
+
+  useEffect(() => {
+    if (tab !== "rekap_harian") return;
+    let active = true;
+    const key = `${rekapTgl1}|${rekapTgl2}`;
+    fetch(
+      `/api/keuangan/pembayaran?mode=rekap_kasir&tgl1=${encodeURIComponent(
+        rekapTgl1
+      )}&tgl2=${encodeURIComponent(rekapTgl2)}`
+    )
+      .then((r) => r.json())
+      .then(
+        (json: {
+          ok: boolean;
+          items?: RekapKasirItem[];
+          summary?: {
+            totalTunai: number;
+            totalTransfer: number;
+            totalKeseluruhan: number;
+            jumlahTransaksi: number;
+          };
+        }) => {
+          if (!active) return;
+          if (json.ok) {
+            setRekapItems(json.items ?? []);
+            if (json.summary) setRekapSummary(json.summary);
+          }
+          setRekapLoadedKey(key);
+        }
+      )
+      .catch(() => {
+        if (active) setRekapLoadedKey(key);
+      });
+    return () => {
+      active = false;
+    };
+  }, [tab, rekapTgl1, rekapTgl2]);
 
   function handleCariSantriSubmit(e: FormEvent) {
     e.preventDefault();
@@ -449,6 +536,7 @@ export function PembayaranClient() {
           { key: "kasir", label: "Kasir Pembayaran Santri", icon: Receipt },
           { key: "verifikasi", label: "Verifikasi Bukti Transfer", icon: Upload },
           { key: "tunggakan", label: "Rekap Tunggakan", icon: AlertCircle },
+          { key: "rekap_harian", label: "Rekap Kasir Harian", icon: CalendarClock },
         ].map(({ key, label, icon: Icon }) => (
           <button
             key={key}
@@ -500,23 +588,51 @@ export function PembayaranClient() {
                   <p className="text-xs text-slate-600">
                     Kelas: {selectedSiswa.nmKelas ?? "-"} · Saldo Tabungan:{" "}
                     <strong>{formatRupiah(selectedSiswa.saldo)}</strong>
+                    {selectedSiswa.nmOrtu ? ` · Wali: ${selectedSiswa.nmOrtu}` : ""}
                   </p>
                 </div>
-                <select
-                  value={kasirTahun}
-                  onChange={(e) => {
-                    setKasirTahun(e.target.value);
-                    void loadStudentTagihan(selectedSiswa.idSiswa, e.target.value);
-                  }}
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
-                >
-                  <option value="all">Semua Tahun Ajaran</option>
-                  {tahunList.map((t) => (
-                    <option key={t.idTahunAjaran} value={String(t.idTahunAjaran)}>
-                      TA {t.nmTahunAjaran}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(() => {
+                    const sisaBul = bulananGroups.reduce(
+                      (s, g) => s + Math.max(0, Number(g.totalTagihan) - Number(g.totalLunas)),
+                      0
+                    );
+                    const sisaBeb = bebasList.reduce(
+                      (s, b) => s + Math.max(0, Number(b.totalTagihan) - Number(b.totalDibayar)),
+                      0
+                    );
+                    const totalSisa = sisaBul + sisaBeb;
+                    const waUrl = buildWaLink(
+                      selectedSiswa.noHpOrtu || selectedSiswa.noHpSiswa,
+                      `Assalamualaikum Wr. Wb. Bapak/Ibu Wali dari ${selectedSiswa.nmSiswa ?? ""} (${selectedSiswa.nisSiswa ?? ""}, Kelas ${selectedSiswa.nmKelas ?? "-"}). Info administrasi saat ini: total sisa tagihan ${formatRupiah(totalSisa)} dan saldo tabungan ${formatRupiah(selectedSiswa.saldo)}. Terima kasih.`
+                    );
+                    return waUrl ? (
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" /> Kirim Info WA
+                      </a>
+                    ) : null;
+                  })()}
+                  <select
+                    value={kasirTahun}
+                    onChange={(e) => {
+                      setKasirTahun(e.target.value);
+                      void loadStudentTagihan(selectedSiswa.idSiswa, e.target.value);
+                    }}
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
+                  >
+                    <option value="all">Semua Tahun Ajaran</option>
+                    {tahunList.map((t) => (
+                      <option key={t.idTahunAjaran} value={String(t.idTahunAjaran)}>
+                        TA {t.nmTahunAjaran}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="grid gap-5 lg:grid-cols-2">
@@ -756,6 +872,7 @@ export function PembayaranClient() {
                               type="button"
                               onClick={() => {
                                 setTab("kasir");
+                                setKasirTahun("all");
                                 void loadStudentTagihan(row.idSiswa, "all");
                               }}
                               className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800"
@@ -783,31 +900,41 @@ export function PembayaranClient() {
 
       {tab === "tunggakan" && (
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-            <select
-              value={tunggakanKelas}
-              onChange={(e) => setTunggakanKelas(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="flex flex-wrap gap-3">
+              <select
+                value={tunggakanKelas}
+                onChange={(e) => setTunggakanKelas(e.target.value)}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
+              >
+                <option value="all">Semua Kelas</option>
+                {kelasList.map((k) => (
+                  <option key={k.idKelas} value={String(k.idKelas)}>
+                    {k.nmKelas}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={tunggakanTahun}
+                onChange={(e) => setTunggakanTahun(e.target.value)}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
+              >
+                <option value="all">Semua Tahun Ajaran</option>
+                {tahunList.map((t) => (
+                  <option key={t.idTahunAjaran} value={String(t.idTahunAjaran)}>
+                    TA {t.nmTahunAjaran}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <a
+              href={`/api/keuangan/tunggakan?idKelas=${encodeURIComponent(
+                tunggakanKelas
+              )}&idTahunAjaran=${encodeURIComponent(tunggakanTahun)}&export=xlsx`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
             >
-              <option value="all">Semua Kelas</option>
-              {kelasList.map((k) => (
-                <option key={k.idKelas} value={String(k.idKelas)}>
-                  {k.nmKelas}
-                </option>
-              ))}
-            </select>
-            <select
-              value={tunggakanTahun}
-              onChange={(e) => setTunggakanTahun(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium"
-            >
-              <option value="all">Semua Tahun Ajaran</option>
-              {tahunList.map((t) => (
-                <option key={t.idTahunAjaran} value={String(t.idTahunAjaran)}>
-                  TA {t.nmTahunAjaran}
-                </option>
-              ))}
-            </select>
+              <Download className="h-3.5 w-3.5" /> Export Excel
+            </a>
           </div>
 
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
@@ -842,6 +969,138 @@ export function PembayaranClient() {
                       </td>
                     </tr>
                   ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === "rekap_harian" && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="flex flex-wrap items-end gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">Dari Tanggal</label>
+                <input
+                  type="date"
+                  value={rekapTgl1}
+                  onChange={(e) => setRekapTgl1(e.target.value)}
+                  className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">Sampai Tanggal</label>
+                <input
+                  type="date"
+                  value={rekapTgl2}
+                  onChange={(e) => setRekapTgl2(e.target.value)}
+                  className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs"
+                />
+              </div>
+            </div>
+            <Link
+              href={`/laporan/cetak?report=rekap_harian&tgl1=${encodeURIComponent(
+                rekapTgl1
+              )}&tgl2=${encodeURIComponent(rekapTgl2)}`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+            >
+              <Printer className="h-3.5 w-3.5" /> Cetak Tutup Kas
+            </Link>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+              <p className="text-xs font-medium text-emerald-700">Total Tunai</p>
+              <p className="mt-1 text-lg font-bold text-emerald-900">
+                {formatRupiah(rekapSummary.totalTunai)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4">
+              <p className="text-xs font-medium text-sky-700">Total Transfer</p>
+              <p className="mt-1 text-lg font-bold text-sky-900">
+                {formatRupiah(rekapSummary.totalTransfer)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <p className="text-xs font-medium text-slate-600">
+                Total Setoran ({rekapSummary.jumlahTransaksi} transaksi)
+              </p>
+              <p className="mt-1 text-lg font-bold text-slate-900">
+                {formatRupiah(rekapSummary.totalKeseluruhan)}
+              </p>
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 font-semibold uppercase text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Tanggal</th>
+                    <th className="px-4 py-3">Santri</th>
+                    <th className="px-4 py-3">Pembayaran</th>
+                    <th className="px-4 py-3">Cara</th>
+                    <th className="px-4 py-3 text-right">Nominal</th>
+                    <th className="px-4 py-3 text-right">Kuitansi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {rekapLoading ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                        Memuat rekap kasir...
+                      </td>
+                    </tr>
+                  ) : rekapItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                        Belum ada transaksi pada rentang tanggal ini.
+                      </td>
+                    </tr>
+                  ) : (
+                    rekapItems.map((it) => (
+                      <tr key={`${it.tipe}-${it.idTx}`} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-2.5 text-slate-600">{it.tgl}</td>
+                        <td className="px-4 py-2.5">
+                          <p className="font-semibold text-slate-900">{it.nmSiswa}</p>
+                          <p className="text-[11px] text-slate-400">
+                            {it.nisSiswa} · {it.nmKelas}
+                          </p>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <p className="font-medium text-slate-800">{it.nmJenisBayar}</p>
+                          <p className="text-[11px] text-slate-500">{it.keterangan}</p>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                              it.caraBayar === "Transfer"
+                                ? "bg-sky-50 text-sky-700"
+                                : "bg-emerald-50 text-emerald-700"
+                            }`}
+                          >
+                            {it.caraBayar}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-bold text-slate-900">
+                          {formatRupiah(it.nominal)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <Link
+                            href={
+                              it.tipe === "bebas" && it.idTagihanBebas
+                                ? `/slip/bebas?id=${it.idTagihanBebas}&bayarId=${it.idTx}`
+                                : `/slip/bulanan?siswa=${it.idSiswa}&jenis=${it.idJenisBayar}`
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            <Printer className="h-3 w-3" /> Struk
+                          </Link>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -1035,18 +1294,28 @@ export function PembayaranClient() {
                                 Lunasi
                               </button>
                             ) : (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void handleBulananAction({
-                                    action: "unpay",
-                                    idTagihanBulanan: row.idTagihanBulanan,
-                                  })
-                                }
-                                className="rounded-lg border border-rose-200 px-2.5 py-1 font-semibold text-rose-600 hover:bg-rose-50"
-                              >
-                                Batal
-                              </button>
+                              <>
+                                {selectedSiswa && (
+                                  <Link
+                                    href={`/slip/bulanan?siswa=${selectedSiswa.idSiswa}&jenis=${activeBulananJenis.idJenisBayar}&idBulanan=${row.idTagihanBulanan}`}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 font-medium text-slate-700 hover:bg-slate-50"
+                                  >
+                                    <Printer className="h-3 w-3" /> Struk
+                                  </Link>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleBulananAction({
+                                      action: "unpay",
+                                      idTagihanBulanan: row.idTagihanBulanan,
+                                    })
+                                  }
+                                  className="rounded-lg border border-rose-200 px-2.5 py-1 font-semibold text-rose-600 hover:bg-rose-50"
+                                >
+                                  Batal
+                                </button>
+                              </>
                             )}
                           </div>
                         </td>
@@ -1115,13 +1384,21 @@ export function PembayaranClient() {
                         <td className="px-3 py-2">{h.caraBayar}</td>
                         <td className="px-3 py-2">{h.ketBayar}</td>
                         <td className="px-3 py-2 text-right">
-                          <button
-                            type="button"
-                            onClick={() => void deleteBebasBayar(h.idTagihanBebasBayar)}
-                            className="rounded p-1 text-rose-600 hover:bg-rose-50"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="inline-flex items-center gap-1">
+                            <Link
+                              href={`/slip/bebas?id=${activeBebas.idTagihanBebas}&bayarId=${h.idTagihanBebasBayar}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                            >
+                              <Printer className="h-3 w-3" /> Struk
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => void deleteBebasBayar(h.idTagihanBebasBayar)}
+                              className="rounded p-1 text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))

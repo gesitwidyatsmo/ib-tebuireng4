@@ -5,23 +5,31 @@ import { requireSession } from "@/lib/auth";
 import { formatRupiah, formatTanggalIndo } from "@/lib/format";
 import {
   getAlumniReport,
+  getHistoriPembayaranReport,
   getKondisiKeuangan,
   getLaporanOptions,
   getPembagianSpp,
+  getPembayaranPerBulan,
+  getPembayaranPerKelas,
   getPembayaranPerPos,
   getRekapHarian,
   getRekapJurnalReport,
   getRekapTabunganReport,
+  getTagihanSantriReport,
   type ReportKind,
 } from "@/lib/laporan-queries";
 import type { UserRole } from "@/lib/roles";
 import { PrintButton } from "@/components/laporan/PrintButton";
 
 const REPORT_ACL: Record<ReportKind, UserRole[]> = {
-  rekap_harian: ["admin"],
+  rekap_harian: ["admin", "pembayaran"],
   kondisi_keuangan: ["admin"],
   pembagian_spp: ["admin"],
   per_pos: ["admin"],
+  per_kelas: ["admin", "pembayaran"],
+  per_bulan: ["admin", "pembayaran"],
+  tagihan_santri: ["admin", "pembayaran"],
+  histori_pembayaran: ["admin", "pembayaran"],
   jurnal_umum: ["admin"],
   jurnal_pmb: ["admin", "pembangunan"],
   jurnal_kos: ["admin", "kosmakan"],
@@ -34,11 +42,15 @@ const REPORT_TITLES: Record<ReportKind, string> = {
   rekap_harian: "REKAPITULASI PENERIMAAN & PENGELUARAN",
   pembagian_spp: "REKAPITULASI PEMBAGIAN SPP (56.25% / 28.75% / 12.50% / 2.50%)",
   per_pos: "REKAPITULASI PEMBAYARAN PER POS & JENIS BAYAR",
+  per_kelas: "LAPORAN PEMBAYARAN PER KELAS",
+  per_bulan: "LAPORAN PEMBAYARAN BULANAN PER BULAN",
+  tagihan_santri: "LAPORAN TAGIHAN & TUNGGAKAN SANTRI",
+  histori_pembayaran: "HISTORI PEMBAYARAN SANTRI",
   jurnal_umum: "LAPORAN JURNAL KEUANGAN UMUM",
   jurnal_pmb: "LAPORAN JURNAL PEMBANGUNAN (PMB)",
   jurnal_kos: "LAPORAN JURNAL KOS / MAKAN SANTRI",
   tabungan: "REKAPITULASI TRANSAKSI TABUNGAN SANTRI",
-  alumni: "LAPORAN DATA ALUMNI & MUTASI KELUAR",
+  alumni: "LAPORAN DATA ALUMNI, MUTASI & SISA TAGIHAN",
 };
 
 function pickParam(val: string | string[] | undefined): string | undefined {
@@ -71,6 +83,12 @@ async function CetakContent({
     kelasRaw && kelasRaw !== "all" && Number.isInteger(Number(kelasRaw))
       ? Number(kelasRaw)
       : null;
+  const triwulanRaw = pickParam(sp.triwulan);
+  const triwulan =
+    triwulanRaw && triwulanRaw !== "all" && Number.isInteger(Number(triwulanRaw))
+      ? Number(triwulanRaw)
+      : null;
+  const ketFilter = pickParam(sp.ket) ?? null;
 
   const options = await getLaporanOptions();
   const idt = options.identitas;
@@ -85,6 +103,7 @@ async function CetakContent({
 
   const showPeriod =
     report === "rekap_harian" ||
+    report === "histori_pembayaran" ||
     report === "pembagian_spp" ||
     report === "jurnal_umum" ||
     report === "jurnal_pmb" ||
@@ -94,6 +113,9 @@ async function CetakContent({
   const showTahun =
     report === "pembagian_spp" ||
     report === "per_pos" ||
+    report === "per_kelas" ||
+    report === "per_bulan" ||
+    report === "tagihan_santri" ||
     report === "jurnal_umum" ||
     report === "jurnal_pmb" ||
     report === "jurnal_kos";
@@ -158,6 +180,16 @@ async function CetakContent({
           <PembagianSppSection idTahun={idTahun} tgl1={tgl1} tgl2={tgl2} />
         )}
         {report === "per_pos" && <PerPosSection idTahun={idTahun} />}
+        {report === "per_kelas" && <PerKelasSection idTahun={idTahun} idKelas={idKelas} />}
+        {report === "per_bulan" && (
+          <PerBulanSection idTahun={idTahun} idKelas={idKelas} ketFilter={ketFilter} />
+        )}
+        {report === "tagihan_santri" && (
+          <TagihanSantriSection idTahun={idTahun} idKelas={idKelas} triwulan={triwulan} />
+        )}
+        {report === "histori_pembayaran" && (
+          <HistoriPembayaranSection tgl1={tgl1} tgl2={tgl2} idKelas={idKelas} />
+        )}
         {(report === "jurnal_umum" || report === "jurnal_pmb" || report === "jurnal_kos") && (
           <JurnalSection
             type={report === "jurnal_pmb" ? "pmb" : report === "jurnal_kos" ? "kos" : "umum"}
@@ -629,12 +661,13 @@ async function AlumniSection({ idKelas }: { idKelas: number | null }) {
           <th className="border border-slate-300 px-2 py-1.5 text-center">Status</th>
           <th className="border border-slate-300 px-2 py-1.5 text-left">Wali / No HP</th>
           <th className="border border-slate-300 px-2 py-1.5 text-right">Sisa Tabungan</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-right">Sisa Tunggakan</th>
         </tr>
       </thead>
       <tbody>
         {rows.length === 0 ? (
           <tr>
-            <td colSpan={7} className="border border-slate-300 px-3 py-4 text-center text-slate-500">
+            <td colSpan={8} className="border border-slate-300 px-3 py-4 text-center text-slate-500">
               Tidak ada data alumni / santri pindah.
             </td>
           </tr>
@@ -654,10 +687,253 @@ async function AlumniSection({ idKelas }: { idKelas: number | null }) {
               <td className="border border-slate-300 px-2 py-1.5 text-right">
                 {formatRupiah(Number(r.saldo ?? 0))}
               </td>
+              <td className="border border-slate-300 px-2 py-1.5 text-right font-semibold">
+                {formatRupiah(Number(r.totalTunggakan ?? 0))}
+              </td>
             </tr>
           ))
         )}
       </tbody>
+    </table>
+  );
+}
+
+async function PerKelasSection({
+  idTahun,
+  idKelas,
+}: {
+  idTahun: number | null;
+  idKelas: number | null;
+}) {
+  const data = await getPembayaranPerKelas(idTahun, idKelas);
+  return (
+    <table className="w-full border-collapse text-xs">
+      <thead>
+        <tr className="bg-slate-100">
+          <th className="border border-slate-300 px-2 py-1.5 text-center">No</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-left">Kelas</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-right">Bulanan Masuk</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-right">Bebas Masuk</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-right">Total Tagihan</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-right">Sisa</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-right">Capaian</th>
+        </tr>
+      </thead>
+      <tbody>
+        {data.rows.map((r, i) => (
+          <tr key={r.idKelas}>
+            <td className="border border-slate-300 px-2 py-1.5 text-center">{i + 1}</td>
+            <td className="border border-slate-300 px-2 py-1.5">{r.nmKelas}</td>
+            <td className="border border-slate-300 px-2 py-1.5 text-right">
+              {formatRupiah(r.masukBulanan)}
+            </td>
+            <td className="border border-slate-300 px-2 py-1.5 text-right">
+              {formatRupiah(r.masukBebas)}
+            </td>
+            <td className="border border-slate-300 px-2 py-1.5 text-right">
+              {formatRupiah(r.totalTagihan)}
+            </td>
+            <td className="border border-slate-300 px-2 py-1.5 text-right">
+              {formatRupiah(r.sisa)}
+            </td>
+            <td className="border border-slate-300 px-2 py-1.5 text-right">{r.persen}%</td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr className="bg-slate-50 font-bold">
+          <td colSpan={4} className="border border-slate-300 px-2 py-1.5">
+            TOTAL KESELURUHAN (MASUK: {formatRupiah(data.totalMasuk)})
+          </td>
+          <td className="border border-slate-300 px-2 py-1.5 text-right">
+            {formatRupiah(data.totalTagihan)}
+          </td>
+          <td className="border border-slate-300 px-2 py-1.5 text-right">
+            {formatRupiah(data.totalSisa)}
+          </td>
+          <td className="border border-slate-300 px-2 py-1.5" />
+        </tr>
+      </tfoot>
+    </table>
+  );
+}
+
+async function PerBulanSection({
+  idTahun,
+  idKelas,
+  ketFilter,
+}: {
+  idTahun: number | null;
+  idKelas: number | null;
+  ketFilter: string | null;
+}) {
+  const data = await getPembayaranPerBulan(idTahun, idKelas, ketFilter);
+  return (
+    <table className="w-full border-collapse text-xs">
+      <thead>
+        <tr className="bg-slate-100">
+          <th className="border border-slate-300 px-2 py-1.5 text-center">No</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-left">Bulan</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-right">Item Lunas / Total</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-right">Nominal Tagihan</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-right">Nominal Lunas</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-right">Sisa</th>
+        </tr>
+      </thead>
+      <tbody>
+        {data.rows.map((r, i) => (
+          <tr key={r.idBulan}>
+            <td className="border border-slate-300 px-2 py-1.5 text-center">{i + 1}</td>
+            <td className="border border-slate-300 px-2 py-1.5">{r.nmBulan}</td>
+            <td className="border border-slate-300 px-2 py-1.5 text-right">
+              {r.itemLunas} / {r.totalTagihanItem}
+            </td>
+            <td className="border border-slate-300 px-2 py-1.5 text-right">
+              {formatRupiah(r.nominalTagihan)}
+            </td>
+            <td className="border border-slate-300 px-2 py-1.5 text-right">
+              {formatRupiah(r.nominalLunas)}
+            </td>
+            <td className="border border-slate-300 px-2 py-1.5 text-right">
+              {formatRupiah(r.sisaTagihan)}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr className="bg-slate-50 font-bold">
+          <td colSpan={3} className="border border-slate-300 px-2 py-1.5">
+            TOTAL
+          </td>
+          <td className="border border-slate-300 px-2 py-1.5 text-right">
+            {formatRupiah(data.totalTagihan)}
+          </td>
+          <td className="border border-slate-300 px-2 py-1.5 text-right">
+            {formatRupiah(data.totalLunas)}
+          </td>
+          <td className="border border-slate-300 px-2 py-1.5 text-right">
+            {formatRupiah(data.totalSisa)}
+          </td>
+        </tr>
+      </tfoot>
+    </table>
+  );
+}
+
+async function TagihanSantriSection({
+  idTahun,
+  idKelas,
+  triwulan,
+}: {
+  idTahun: number | null;
+  idKelas: number | null;
+  triwulan: number | null;
+}) {
+  const data = await getTagihanSantriReport(idTahun, idKelas, triwulan);
+  return (
+    <table className="w-full border-collapse text-xs">
+      <thead>
+        <tr className="bg-slate-100">
+          <th className="border border-slate-300 px-2 py-1.5 text-center">No</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-left">NIS</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-left">Nama Santri</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-left">Kelas</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-right">Bulanan</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-right">Bebas</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-right">Total Tagihan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {data.rows.map((r, i) => (
+          <tr key={r.idSiswa}>
+            <td className="border border-slate-300 px-2 py-1.5 text-center">{i + 1}</td>
+            <td className="border border-slate-300 px-2 py-1.5">{r.nisSiswa}</td>
+            <td className="border border-slate-300 px-2 py-1.5">{r.nmSiswa}</td>
+            <td className="border border-slate-300 px-2 py-1.5">{r.nmKelas}</td>
+            <td className="border border-slate-300 px-2 py-1.5 text-right">
+              {formatRupiah(r.tunggakanBulanan)}
+            </td>
+            <td className="border border-slate-300 px-2 py-1.5 text-right">
+              {formatRupiah(r.tunggakanBebas)}
+            </td>
+            <td className="border border-slate-300 px-2 py-1.5 text-right font-semibold">
+              {formatRupiah(r.totalTunggakan)}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr className="bg-slate-50 font-bold">
+          <td colSpan={4} className="border border-slate-300 px-2 py-1.5">
+            TOTAL TUNGGAKAN ({data.rows.length} santri)
+          </td>
+          <td className="border border-slate-300 px-2 py-1.5 text-right">
+            {formatRupiah(data.totalBulanan)}
+          </td>
+          <td className="border border-slate-300 px-2 py-1.5 text-right">
+            {formatRupiah(data.totalBebas)}
+          </td>
+          <td className="border border-slate-300 px-2 py-1.5 text-right">
+            {formatRupiah(data.totalSemua)}
+          </td>
+        </tr>
+      </tfoot>
+    </table>
+  );
+}
+
+async function HistoriPembayaranSection({
+  tgl1,
+  tgl2,
+  idKelas,
+}: {
+  tgl1: string;
+  tgl2: string;
+  idKelas: number | null;
+}) {
+  const data = await getHistoriPembayaranReport(tgl1, tgl2, idKelas);
+  return (
+    <table className="w-full border-collapse text-xs">
+      <thead>
+        <tr className="bg-slate-100">
+          <th className="border border-slate-300 px-2 py-1.5 text-center">No</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-left">Tanggal</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-left">Santri</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-left">Kelas</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-left">Pembayaran</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-center">Cara</th>
+          <th className="border border-slate-300 px-2 py-1.5 text-right">Nominal</th>
+        </tr>
+      </thead>
+      <tbody>
+        {data.rows.map((r, i) => (
+          <tr key={r.idTx}>
+            <td className="border border-slate-300 px-2 py-1.5 text-center">{i + 1}</td>
+            <td className="border border-slate-300 px-2 py-1.5">{r.tanggal}</td>
+            <td className="border border-slate-300 px-2 py-1.5">
+              {r.nisSiswa} - {r.nmSiswa}
+            </td>
+            <td className="border border-slate-300 px-2 py-1.5">{r.nmKelas}</td>
+            <td className="border border-slate-300 px-2 py-1.5">
+              {r.nmJenisBayar} ({r.detail})
+            </td>
+            <td className="border border-slate-300 px-2 py-1.5 text-center">{r.caraBayar}</td>
+            <td className="border border-slate-300 px-2 py-1.5 text-right">
+              {formatRupiah(r.nominal)}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr className="bg-slate-50 font-bold">
+          <td colSpan={6} className="border border-slate-300 px-2 py-1.5">
+            TOTAL (Tunai: {formatRupiah(data.totalTunai)} | Transfer: {formatRupiah(data.totalTransfer)})
+          </td>
+          <td className="border border-slate-300 px-2 py-1.5 text-right">
+            {formatRupiah(data.totalNominal)}
+          </td>
+        </tr>
+      </tfoot>
     </table>
   );
 }

@@ -3,21 +3,29 @@ import { NextResponse } from "next/server";
 import { requireApiSession } from "@/lib/api-auth";
 import {
   getAlumniReport,
+  getHistoriPembayaranReport,
   getKondisiKeuangan,
   getPembagianSpp,
+  getPembayaranPerBulan,
+  getPembayaranPerKelas,
   getPembayaranPerPos,
   getRekapHarian,
   getRekapJurnalReport,
   getRekapTabunganReport,
+  getTagihanSantriReport,
   type ReportKind,
 } from "@/lib/laporan-queries";
 import type { UserRole } from "@/lib/roles";
 
 const REPORT_ACL: Record<ReportKind, UserRole[]> = {
-  rekap_harian: ["admin"],
+  rekap_harian: ["admin", "pembayaran"],
   kondisi_keuangan: ["admin"],
   pembagian_spp: ["admin"],
   per_pos: ["admin"],
+  per_kelas: ["admin", "pembayaran"],
+  per_bulan: ["admin", "pembayaran"],
+  tagihan_santri: ["admin", "pembayaran"],
+  histori_pembayaran: ["admin", "pembayaran"],
   jurnal_umum: ["admin"],
   jurnal_pmb: ["admin", "pembangunan"],
   jurnal_kos: ["admin", "kosmakan"],
@@ -49,6 +57,12 @@ export async function GET(request: Request) {
     kelasRaw && kelasRaw !== "all" && Number.isInteger(Number(kelasRaw))
       ? Number(kelasRaw)
       : null;
+  const triwulanRaw = searchParams.get("triwulan");
+  const triwulan =
+    triwulanRaw && triwulanRaw !== "all" && Number.isInteger(Number(triwulanRaw))
+      ? Number(triwulanRaw)
+      : null;
+  const ketFilter = searchParams.get("ket");
 
   const wb = new ExcelJS.Workbook();
   wb.creator = "IB Tebuireng 4";
@@ -126,6 +140,113 @@ export async function GET(request: Request) {
         r.sisaTunggakan,
       ])
     );
+  } else if (report === "per_kelas") {
+    const data = await getPembayaranPerKelas(idTahun, idKelas);
+    ws.addRow(["LAPORAN PEMBAYARAN PER KELAS"]).font = { bold: true, size: 13 };
+    styleHeader(
+      ws.addRow([
+        "No",
+        "Kelas",
+        "Tagihan Bulanan",
+        "Masuk Bulanan",
+        "Tagihan Bebas",
+        "Masuk Bebas",
+        "Total Tagihan",
+        "Total Masuk",
+        "Sisa",
+        "Capaian (%)",
+      ])
+    );
+    data.rows.forEach((r, i) =>
+      ws.addRow([
+        i + 1,
+        r.nmKelas,
+        r.tagihanBulanan,
+        r.masukBulanan,
+        r.tagihanBebas,
+        r.masukBebas,
+        r.totalTagihan,
+        r.totalMasuk,
+        r.sisa,
+        `${r.persen}%`,
+      ])
+    );
+    ws.addRow(["", "TOTAL", "", "", "", "", data.totalTagihan, data.totalMasuk, data.totalSisa, ""]).font =
+      { bold: true };
+  } else if (report === "per_bulan") {
+    const data = await getPembayaranPerBulan(idTahun, idKelas, ketFilter);
+    ws.addRow(["LAPORAN PEMBAYARAN BULANAN PER BULAN"]).font = { bold: true, size: 13 };
+    styleHeader(
+      ws.addRow(["No", "Bulan", "Item Tagihan", "Item Lunas", "Nominal Tagihan", "Nominal Masuk", "Sisa"])
+    );
+    data.rows.forEach((r, i) =>
+      ws.addRow([
+        i + 1,
+        r.nmBulan,
+        r.totalTagihanItem,
+        r.itemLunas,
+        r.nominalTagihan,
+        r.nominalLunas,
+        r.sisaTagihan,
+      ])
+    );
+    ws.addRow(["", "TOTAL", "", "", data.totalTagihan, data.totalLunas, data.totalSisa]).font = {
+      bold: true,
+    };
+  } else if (report === "tagihan_santri") {
+    const data = await getTagihanSantriReport(idTahun, idKelas, triwulan);
+    ws.addRow(["LAPORAN TAGIHAN / TUNGGAKAN SANTRI"]).font = { bold: true, size: 13 };
+    styleHeader(
+      ws.addRow([
+        "No",
+        "NIS",
+        "Nama Santri",
+        "Kelas",
+        "Nama Wali",
+        "No HP Wali",
+        "Tunggakan Bulanan",
+        "Tunggakan Bebas",
+        "Total Tunggakan",
+      ])
+    );
+    data.rows.forEach((r, i) =>
+      ws.addRow([
+        i + 1,
+        r.nisSiswa,
+        r.nmSiswa,
+        r.nmKelas,
+        r.nmOrtu,
+        r.noHpOrtu,
+        r.tunggakanBulanan,
+        r.tunggakanBebas,
+        r.totalTunggakan,
+      ])
+    );
+    ws.addRow(["", "", "", "", "", "TOTAL", data.totalBulanan, data.totalBebas, data.totalSemua]).font =
+      { bold: true };
+  } else if (report === "histori_pembayaran") {
+    const data = await getHistoriPembayaranReport(tgl1, tgl2, idKelas);
+    ws.addRow([`HISTORI PEMBAYARAN SANTRI (${tgl1} s/d ${tgl2})`]).font = {
+      bold: true,
+      size: 13,
+    };
+    styleHeader(
+      ws.addRow(["Tanggal", "NIS", "Nama Santri", "Kelas", "Tipe", "Jenis Bayar", "Keterangan", "Cara", "Nominal"])
+    );
+    data.rows.forEach((r) =>
+      ws.addRow([
+        r.tanggal,
+        r.nisSiswa,
+        r.nmSiswa,
+        r.nmKelas,
+        r.tipe,
+        r.nmJenisBayar,
+        r.detail,
+        r.caraBayar,
+        r.nominal,
+      ])
+    );
+    ws.addRow(["", "", "", "", "", "", "", "TOTAL", data.totalNominal]).font = { bold: true };
   } else if (report === "jurnal_umum" || report === "jurnal_pmb" || report === "jurnal_kos") {
     const type = report === "jurnal_pmb" ? "pmb" : report === "jurnal_kos" ? "kos" : "umum";
     const data = await getRekapJurnalReport(type, idTahun, tgl1, tgl2);
@@ -157,8 +278,21 @@ export async function GET(request: Request) {
     ws.addRow(["", "", "", "", "TOTAL", data.totalDebit, data.totalKredit, ""]).font = { bold: true };
   } else {
     const rows = await getAlumniReport(idKelas);
-    ws.addRow(["DATA ALUMNI / SANTRI KELUAR"]).font = { bold: true, size: 13 };
-    styleHeader(ws.addRow(["NIS", "NISN", "Nama", "Kelas Terakhir", "Status", "Tahun Masuk", "Nama Wali", "No HP Wali"]));
+    ws.addRow(["DATA ALUMNI / SANTRI KELUAR & SISA TAGIHAN"]).font = { bold: true, size: 13 };
+    styleHeader(
+      ws.addRow([
+        "NIS",
+        "NISN",
+        "Nama",
+        "Kelas Terakhir",
+        "Status",
+        "Tahun Masuk",
+        "Nama Wali",
+        "No HP Wali",
+        "Saldo Tabungan",
+        "Sisa Tunggakan",
+      ])
+    );
     rows.forEach((r) =>
       ws.addRow([
         r.nisSiswa,
@@ -169,6 +303,8 @@ export async function GET(request: Request) {
         r.tahunmasuk,
         r.nmOrtu,
         r.noHpOrtu,
+        Number(r.saldo ?? 0),
+        Number(r.totalTunggakan ?? 0),
       ])
     );
   }

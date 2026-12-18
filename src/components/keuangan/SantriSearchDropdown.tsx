@@ -150,13 +150,15 @@ export const SantriSearchDropdown = forwardRef<
 
   return (
     <div ref={containerRef} className="relative min-w-[240px] flex-1">
-      <div className="flex w-full items-center">
+      <div className="relative flex w-full items-center">
         <button
           type="button"
           aria-haspopup="listbox"
           aria-expanded={open}
           onClick={() => setOpen((prev) => !prev)}
-          className={`flex w-full items-center justify-between gap-2 rounded-xl border bg-white px-3.5 py-2 text-left text-sm transition ${
+          className={`flex w-full items-center justify-between gap-2 rounded-xl border bg-white py-2 pl-3.5 text-left text-sm transition ${
+            selectedSiswa && onClear ? "pr-14" : "pr-3.5"
+          } ${
             open
               ? "border-emerald-600 ring-2 ring-emerald-500/20"
               : "border-slate-300 hover:border-slate-400"
@@ -176,28 +178,22 @@ export const SantriSearchDropdown = forwardRef<
               <span className="text-slate-400">- Cari Santri -</span>
             )}
           </span>
-          <span className="flex shrink-0 items-center gap-1">
-            {selectedSiswa && onClear && (
-              <span
-                role="button"
-                tabIndex={-1}
-                aria-label="Hapus pilihan santri"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onClear();
-                }}
-                className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              >
-                <X className="h-3.5 w-3.5" />
-              </span>
-            )}
-            <ChevronDown
-              className={`h-4 w-4 text-slate-400 transition-transform ${
-                open ? "rotate-180" : ""
-              }`}
-            />
-          </span>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+              open ? "rotate-180" : ""
+            }`}
+          />
         </button>
+        {selectedSiswa && onClear && (
+          <button
+            type="button"
+            aria-label="Hapus pilihan santri"
+            onClick={onClear}
+            className="absolute right-8 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
 
       {open && (

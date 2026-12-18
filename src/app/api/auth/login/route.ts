@@ -6,6 +6,8 @@ import { siswa, users } from "@/db/schema";
 import {
   getSessionCookieOptions,
   hashPassword,
+  hashStaffPassword,
+  isModernPasswordHash,
   signSessionToken,
   verifyPassword,
   type SessionPayload,
@@ -72,19 +74,27 @@ export async function POST(request: Request) {
         .limit(1);
 
       if (staff && (await verifyPassword(password, staff.password, "staff"))) {
-        await db
-          .update(users)
-          .set({ lastLogin: sql`NOW()` })
-          .where(eq(users.username, staff.username));
+        const staffRole = normalizeUserRole(staff.level);
+        if (staffRole) {
+          await db
+            .update(users)
+            .set({
+              lastLogin: sql`NOW()`,
+              ...(!isModernPasswordHash(staff.password)
+                ? { password: hashStaffPassword(password) }
+                : {}),
+            })
+            .where(eq(users.username, staff.username));
 
-        sessionPayload = {
-          id: staff.username,
-          username: staff.username,
-          namaLengkap: staff.namaLengkap,
-          role: normalizeUserRole(staff.level),
-          userType: "staff",
-          foto: staff.foto || undefined,
-        };
+          sessionPayload = {
+            id: staff.username,
+            username: staff.username,
+            namaLengkap: staff.namaLengkap,
+            role: staffRole,
+            userType: "staff",
+            foto: staff.foto || undefined,
+          };
+        }
       }
     }
 

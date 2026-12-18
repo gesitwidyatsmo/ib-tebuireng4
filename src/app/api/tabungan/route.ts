@@ -1,3 +1,4 @@
+import ExcelJS from "exceljs";
 import { NextResponse } from "next/server";
 import { desc, eq, like, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -37,6 +38,9 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const mode = searchParams.get("mode");
   const q = (searchParams.get("q") ?? "").trim();
+  const exportType = searchParams.get("export");
+  const tgl1 = (searchParams.get("tgl1") ?? "").slice(0, 10);
+  const tgl2 = (searchParams.get("tgl2") ?? "").slice(0, 10);
 
   if (mode === "nasabah") {
     const pattern = `%${q}%`;
@@ -57,7 +61,32 @@ export async function GET(request: Request) {
       .leftJoin(kelasSiswa, eq(siswa.idKelas, kelasSiswa.idKelas))
       .where(whereClause)
       .orderBy(desc(siswa.saldo))
-      .limit(100);
+      .limit(exportType === "xlsx" ? 5000 : 200);
+
+    if (exportType === "xlsx") {
+      const wb = new ExcelJS.Workbook();
+      wb.creator = "IB Tebuireng 4";
+      const ws = wb.addWorksheet("Nasabah Tabungan");
+      ws.addRow(["DAFTAR SALDO TABUNGAN SANTRI"]).font = { bold: true, size: 13 };
+      const hdr = ws.addRow(["No", "NIS", "Nama Santri", "Kelas", "Status", "Saldo"]);
+      hdr.font = { bold: true };
+      hdr.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2F4EA" } };
+      rows.forEach((r, i) =>
+        ws.addRow([i + 1, r.nisSiswa ?? "-", r.nmSiswa ?? "-", r.nmKelas ?? "-", r.statusSiswa ?? "-", Number(r.saldo ?? 0)])
+      );
+      ws.columns.forEach((c) => {
+        c.width = 20;
+      });
+      const buf = await wb.xlsx.writeBuffer();
+      return new NextResponse(new Uint8Array(buf), {
+        status: 200,
+        headers: {
+          "Content-Type":
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "Content-Disposition": `attachment; filename="nasabah_tabungan_${new Date().toISOString().slice(0, 10)}.xlsx"`,
+        },
+      });
+    }
 
     return NextResponse.json({ ok: true, data: rows });
   }
@@ -69,10 +98,48 @@ export async function GET(request: Request) {
     FROM transaksi t
     LEFT JOIN siswa s ON CAST(s.idSiswa AS CHAR) = t.idSiswa
     LEFT JOIN kelas_siswa k ON k.idKelas = s.idKelas
-    ${idSiswaFilter ? sql`WHERE t.idSiswa = ${idSiswaFilter}` : sql``}
+    WHERE 1=1
+    ${idSiswaFilter ? sql`AND t.idSiswa = ${idSiswaFilter}` : sql``}
+    ${tgl1 ? sql`AND t.tanggal >= ${tgl1}` : sql``}
+    ${tgl2 ? sql`AND t.tanggal <= ${tgl2}` : sql``}
     ORDER BY t.tanggal DESC, t.id_transaksi DESC
-    LIMIT 150
+    ${exportType === "xlsx" ? sql`LIMIT 5000` : sql`LIMIT 500`}
   `);
+
+  if (exportType === "xlsx") {
+    const txRows = res[0] as unknown as Array<Record<string, unknown>>;
+    const wb = new ExcelJS.Workbook();
+    wb.creator = "IB Tebuireng 4";
+    const ws = wb.addWorksheet("Transaksi Tabungan");
+    ws.addRow(["RIWAYAT TRANSAKSI TABUNGAN SANTRI"]).font = { bold: true, size: 13 };
+    const hdr = ws.addRow(["Kode", "Tanggal", "NIS", "Nama Santri", "Kelas", "Debit", "Kredit", "Keterangan"]);
+    hdr.font = { bold: true };
+    hdr.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE2F4EA" } };
+    txRows.forEach((r) =>
+      ws.addRow([
+        String(r.idTransaksi ?? ""),
+        String(r.tanggal ?? ""),
+        String(r.nisSiswa ?? "-"),
+        String(r.nmSiswa ?? "-"),
+        String(r.nmKelas ?? "-"),
+        Number(r.debit ?? 0),
+        Number(r.kredit ?? 0),
+        String(r.keterangan ?? "-"),
+      ])
+    );
+    ws.columns.forEach((c) => {
+      c.width = 18;
+    });
+    const buf = await wb.xlsx.writeBuffer();
+    return new NextResponse(new Uint8Array(buf), {
+      status: 200,
+      headers: {
+        "Content-Type":
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="transaksi_tabungan_${new Date().toISOString().slice(0, 10)}.xlsx"`,
+      },
+    });
+  }
 
   const [sumRow] = await db
     .select({

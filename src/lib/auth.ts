@@ -62,6 +62,26 @@ export async function hashPassword(plain: string): Promise<string> {
   return bcrypt.hash(plain, 10);
 }
 
+/**
+ * Compact salted scrypt hash ($s1$<12-char-salt>$<28-char-key> = 45 chars)
+ * that fits safely inside legacy `users.password` (`varchar(50)`).
+ */
+export function hashStaffPassword(plain: string): string {
+  const salt = crypto.randomBytes(9).toString("base64url");
+  const key = crypto.scryptSync(plain, salt, 21).toString("base64url");
+  return `$s1$${salt}$${key}`;
+}
+
+export function isModernPasswordHash(stored: string | null | undefined): boolean {
+  if (!stored) return false;
+  return (
+    stored.startsWith("$2a$") ||
+    stored.startsWith("$2b$") ||
+    stored.startsWith("$2y$") ||
+    stored.startsWith("$s1$")
+  );
+}
+
 function constantTimeEquals(a: string, b: string): boolean {
   const bufA = Buffer.from(a, "utf8");
   const bufB = Buffer.from(b, "utf8");
@@ -71,7 +91,7 @@ function constantTimeEquals(a: string, b: string): boolean {
 
 /**
  * Supports legacy PHP credentials (`md5` for `users`, plaintext for `siswa`)
- * as well as modern `$2a$`/`$2b$`/`$2y$` bcrypt hashes.
+ * as well as modern `$2a$`/`$2b$`/`$2y$` bcrypt and `$s1$` scrypt hashes.
  */
 export async function verifyPassword(
   plainInput: string,
@@ -89,6 +109,13 @@ export async function verifyPassword(
       ? `$2b$${storedHashOrPassword.slice(4)}`
       : storedHashOrPassword;
     return bcrypt.compare(plainInput, normalized);
+  }
+
+  if (storedHashOrPassword.startsWith("$s1$")) {
+    const parts = storedHashOrPassword.split("$");
+    if (parts.length !== 4 || !parts[2] || !parts[3]) return false;
+    const derived = crypto.scryptSync(plainInput, parts[2], 21).toString("base64url");
+    return constantTimeEquals(derived, parts[3]);
   }
 
   if (kind === "staff") {

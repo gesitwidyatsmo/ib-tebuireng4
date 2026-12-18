@@ -56,6 +56,109 @@ export async function GET(request: Request) {
     });
   }
 
+  // Mode 1b: Rekap transaksi kasir harian / periode
+  if (mode === "rekap_kasir") {
+    const today = new Date().toISOString().slice(0, 10);
+    const tgl1 = (searchParams.get("tgl1") || today).slice(0, 10);
+    const tgl2 = (searchParams.get("tgl2") || today).slice(0, 10);
+
+    const [bulananTxRes, cicilanTxRes, bebasTxRes] = await Promise.all([
+      db.execute(sql`
+        SELECT tb.idTagihanBulanan AS idTx, 'bulanan' AS tipe,
+               DATE(tb.tglBayar) AS tgl, tb.tglBayar AS waktu,
+               s.idSiswa, s.nisSiswa, s.nmSiswa, k.nmKelas,
+               jb.idJenisBayar, jb.nmJenisBayar, b.nmBulan AS keterangan,
+               tb.jumlahBayar AS nominal, tb.caraBayar
+        FROM tagihan_bulanan tb
+        INNER JOIN siswa s ON s.idSiswa = tb.idSiswa
+        LEFT JOIN kelas_siswa k ON k.idKelas = tb.idKelas
+        INNER JOIN jenis_bayar jb ON jb.idJenisBayar = tb.idJenisBayar
+        LEFT JOIN bulan b ON b.idBulan = tb.idBulan
+        WHERE tb.statusBayar = '1'
+          AND DATE(tb.tglBayar) BETWEEN ${tgl1} AND ${tgl2}
+        ORDER BY tb.tglBayar DESC, tb.idTagihanBulanan DESC
+        LIMIT 300
+      `),
+      db.execute(sql`
+        SELECT tbb.idTagihanBulananBayar AS idTx, 'cicilan_bulanan' AS tipe,
+               LEFT(tbb.tglBayar, 10) AS tgl, tbb.tglBayar AS waktu,
+               s.idSiswa, s.nisSiswa, s.nmSiswa, k.nmKelas,
+               jb.idJenisBayar, jb.nmJenisBayar,
+               CONCAT('Cicilan ', COALESCE(b.nmBulan, '')) AS keterangan,
+               tbb.jumlahBayar AS nominal, tbb.caraBayar
+        FROM tagihan_bulanan_bayar tbb
+        INNER JOIN tagihan_bulanan tb ON tb.idTagihanBulanan = tbb.idTagihanBulanan
+        INNER JOIN siswa s ON s.idSiswa = tb.idSiswa
+        LEFT JOIN kelas_siswa k ON k.idKelas = tb.idKelas
+        INNER JOIN jenis_bayar jb ON jb.idJenisBayar = tbb.idJenisBayar
+        LEFT JOIN bulan b ON b.idBulan = tb.idBulan
+        WHERE tb.statusBayar = '0'
+          AND LEFT(tbb.tglBayar, 10) BETWEEN ${tgl1} AND ${tgl2}
+        ORDER BY tbb.idTagihanBulananBayar DESC
+        LIMIT 300
+      `),
+      db.execute(sql`
+        SELECT tbb.idTagihanBebasBayar AS idTx, 'bebas' AS tipe,
+               DATE(tbb.tglBayar) AS tgl, tbb.tglBayar AS waktu,
+               s.idSiswa, s.nisSiswa, s.nmSiswa, k.nmKelas,
+               jb.idJenisBayar, jb.nmJenisBayar, tbb.ketBayar AS keterangan,
+               tbb.jumlahBayar AS nominal, tbb.caraBayar,
+               tb.idTagihanBebas
+        FROM tagihan_bebas_bayar tbb
+        INNER JOIN tagihan_bebas tb ON tb.idTagihanBebas = tbb.idTagihanBebas
+        INNER JOIN siswa s ON s.idSiswa = tb.idSiswa
+        LEFT JOIN kelas_siswa k ON k.idKelas = tb.idKelas
+        INNER JOIN jenis_bayar jb ON jb.idJenisBayar = tb.idJenisBayar
+        WHERE DATE(tbb.tglBayar) BETWEEN ${tgl1} AND ${tgl2}
+        ORDER BY tbb.tglBayar DESC, tbb.idTagihanBebasBayar DESC
+        LIMIT 300
+      `),
+    ]);
+
+    const items = [
+      ...(bulananTxRes[0] as unknown as Array<Record<string, unknown>>),
+      ...(cicilanTxRes[0] as unknown as Array<Record<string, unknown>>),
+      ...(bebasTxRes[0] as unknown as Array<Record<string, unknown>>),
+    ].map((r) => ({
+      idTx: Number(r.idTx),
+      tipe: String(r.tipe),
+      tgl: String(r.tgl ?? "-"),
+      waktu: String(r.waktu ?? "-"),
+      idSiswa: Number(r.idSiswa),
+      nisSiswa: String(r.nisSiswa ?? ""),
+      nmSiswa: String(r.nmSiswa ?? ""),
+      nmKelas: String(r.nmKelas ?? "-"),
+      idJenisBayar: Number(r.idJenisBayar),
+      nmJenisBayar: String(r.nmJenisBayar ?? "-"),
+      keterangan: String(r.keterangan ?? "-"),
+      nominal: Number(r.nominal ?? 0),
+      caraBayar: String(r.caraBayar ?? "Tunai"),
+      idTagihanBebas: r.idTagihanBebas ? Number(r.idTagihanBebas) : undefined,
+    }));
+
+    items.sort((a, b) => b.waktu.localeCompare(a.waktu));
+
+    const totalTunai = items
+      .filter((x) => x.caraBayar !== "Transfer")
+      .reduce((s, x) => s + x.nominal, 0);
+    const totalTransfer = items
+      .filter((x) => x.caraBayar === "Transfer")
+      .reduce((s, x) => s + x.nominal, 0);
+
+    return NextResponse.json({
+      ok: true,
+      tgl1,
+      tgl2,
+      items,
+      summary: {
+        totalTunai,
+        totalTransfer,
+        totalKeseluruhan: totalTunai + totalTransfer,
+        jumlahTransaksi: items.length,
+      },
+    });
+  }
+
   // Mode 2: Search students for autocomplete
   if (mode === "search_siswa") {
     const q = (searchParams.get("q") ?? "").trim();
@@ -91,6 +194,9 @@ export async function GET(request: Request) {
       statusSiswa: siswa.statusSiswa,
       nmKelas: kelasSiswa.nmKelas,
       saldo: siswa.saldo,
+      nmOrtu: siswa.nmOrtu,
+      noHpOrtu: siswa.noHpOrtu,
+      noHpSiswa: siswa.noHpSiswa,
     })
     .from(siswa)
     .leftJoin(kelasSiswa, eq(siswa.idKelas, kelasSiswa.idKelas))

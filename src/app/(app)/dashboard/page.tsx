@@ -96,7 +96,7 @@ async function AdminDashboard() {
       sql`SELECT COALESCE(SUM(jumlahBayar), 0) AS total FROM tagihan_bulanan WHERE statusBayar = '1'`
     ),
     queryScalar(
-      sql`SELECT COALESCE(SUM(tbb.jumlahBayar), 0) AS total FROM tagihan_bulanan tb INNER JOIN tagihan_bulanan_bayar tbb ON tb.idTagihanBulanan = tbb.idTagihanBulanan`
+      sql`SELECT COALESCE(SUM(tbb.jumlahBayar), 0) AS total FROM tagihan_bulanan tb INNER JOIN tagihan_bulanan_bayar tbb ON tb.idTagihanBulanan = tbb.idTagihanBulanan WHERE tb.statusBayar = '0'`
     ),
     queryScalar(sql`SELECT COALESCE(SUM(jumlahBayar), 0) AS total FROM tagihan_bebas_bayar`),
     queryScalar(
@@ -592,15 +592,21 @@ async function RoleSpecificDashboard({ session }: { session: SessionPayload }) {
   }
 
   // pembayaran
-  const [bulananRow, bebasRow, buktiRow] = await Promise.all([
+  const [bulananRow, bebasRow, buktiBulananRow, buktiBebasRow] = await Promise.all([
     queryScalar(
       sql`SELECT COALESCE(SUM(jumlahBayar), 0) AS total FROM tagihan_bulanan WHERE statusBayar = '1'`
     ),
     queryScalar(sql`SELECT COALESCE(SUM(jumlahBayar), 0) AS total FROM tagihan_bebas_bayar`),
     queryScalar(
-      sql`SELECT COUNT(*) AS total FROM tagihan_bulanan WHERE statusBayar = '0' AND foto_bukti1 <> ''`
+      sql`SELECT COUNT(*) AS total FROM tagihan_bulanan WHERE statusBayar = '0' AND foto_bukti1 IS NOT NULL AND foto_bukti1 <> ''`
+    ),
+    queryScalar(
+      sql`SELECT COUNT(*) AS total FROM tagihan_bebas WHERE statusBayar <> '2' AND foto_bukti1 IS NOT NULL AND foto_bukti1 <> ''`
     ),
   ]);
+
+  const totalBuktiMenunggu =
+    Number(buktiBulananRow.total ?? 0) + Number(buktiBebasRow.total ?? 0);
 
   return (
     <div className="grid gap-4 sm:grid-cols-3">
@@ -618,8 +624,8 @@ async function RoleSpecificDashboard({ session }: { session: SessionPayload }) {
       />
       <StatCard
         title="Bukti Transfer Menunggu"
-        value={String(buktiRow.total ?? 0)}
-        subtitle="Tagihan bulanan dengan bukti upload"
+        value={String(totalBuktiMenunggu)}
+        subtitle="Tagihan bulanan & bebas dengan bukti upload"
         tone="amber"
         icon={<Upload className="h-5 w-5" />}
       />

@@ -2,22 +2,30 @@ import { NextResponse } from "next/server";
 import { requireApiSession } from "@/lib/api-auth";
 import {
   getAlumniReport,
+  getHistoriPembayaranReport,
   getKondisiKeuangan,
   getLaporanOptions,
   getPembagianSpp,
+  getPembayaranPerBulan,
+  getPembayaranPerKelas,
   getPembayaranPerPos,
   getRekapHarian,
   getRekapJurnalReport,
   getRekapTabunganReport,
+  getTagihanSantriReport,
   type ReportKind,
 } from "@/lib/laporan-queries";
 import type { UserRole } from "@/lib/roles";
 
 const REPORT_ACL: Record<ReportKind, UserRole[]> = {
-  rekap_harian: ["admin"],
+  rekap_harian: ["admin", "pembayaran"],
   kondisi_keuangan: ["admin"],
   pembagian_spp: ["admin"],
   per_pos: ["admin"],
+  per_kelas: ["admin", "pembayaran"],
+  per_bulan: ["admin", "pembayaran"],
+  tagihan_santri: ["admin", "pembayaran"],
+  histori_pembayaran: ["admin", "pembayaran"],
   jurnal_umum: ["admin"],
   jurnal_pmb: ["admin", "pembangunan"],
   jurnal_kos: ["admin", "kosmakan"],
@@ -30,7 +38,7 @@ export async function GET(request: Request) {
   const mode = searchParams.get("mode");
 
   if (mode === "options") {
-    const auth = await requireApiSession(["admin", "pembangunan", "kosmakan", "tabungan"]);
+    const auth = await requireApiSession(["admin", "pembayaran", "pembangunan", "kosmakan", "tabungan"]);
     if ("error" in auth) return auth.error;
     const options = await getLaporanOptions();
     return NextResponse.json({ ok: true, ...options });
@@ -58,6 +66,12 @@ export async function GET(request: Request) {
     kelasRaw && kelasRaw !== "all" && Number.isInteger(Number(kelasRaw))
       ? Number(kelasRaw)
       : null;
+  const triwulanRaw = searchParams.get("triwulan");
+  const triwulan =
+    triwulanRaw && triwulanRaw !== "all" && Number.isInteger(Number(triwulanRaw))
+      ? Number(triwulanRaw)
+      : null;
+  const ketFilter = searchParams.get("ket");
 
   switch (report) {
     case "rekap_harian":
@@ -68,6 +82,23 @@ export async function GET(request: Request) {
       return NextResponse.json({ ok: true, data: await getPembagianSpp(idTahun, tgl1, tgl2) });
     case "per_pos":
       return NextResponse.json({ ok: true, data: await getPembayaranPerPos(idTahun) });
+    case "per_kelas":
+      return NextResponse.json({ ok: true, data: await getPembayaranPerKelas(idTahun, idKelas) });
+    case "per_bulan":
+      return NextResponse.json({
+        ok: true,
+        data: await getPembayaranPerBulan(idTahun, idKelas, ketFilter),
+      });
+    case "tagihan_santri":
+      return NextResponse.json({
+        ok: true,
+        data: await getTagihanSantriReport(idTahun, idKelas, triwulan),
+      });
+    case "histori_pembayaran":
+      return NextResponse.json({
+        ok: true,
+        data: await getHistoriPembayaranReport(tgl1, tgl2, idKelas),
+      });
     case "jurnal_umum":
       return NextResponse.json({
         ok: true,

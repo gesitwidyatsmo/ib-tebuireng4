@@ -1,10 +1,10 @@
-import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { requireApiSession } from "@/lib/api-auth";
+import { hashStaffPassword } from "@/lib/auth";
 
 const LEVEL_OPTIONS = [
   "admin",
@@ -39,10 +39,6 @@ const patchUserSchema = z.object({
   tgbidang: z.string().trim().max(150).optional().default(""),
   msabdi: z.string().trim().max(100).optional().default(""),
 });
-
-function md5Hex(raw: string): string {
-  return crypto.createHash("md5").update(raw).digest("hex");
-}
 
 export async function GET() {
   const auth = await requireApiSession(["admin"]);
@@ -96,7 +92,7 @@ export async function POST(request: Request) {
 
   await db.insert(users).values({
     username: d.username,
-    password: md5Hex(d.password),
+    password: hashStaffPassword(d.password),
     namaLengkap: d.namaLengkap,
     email: d.email,
     noTelp: d.noTelp,
@@ -144,7 +140,7 @@ export async function PATCH(request: Request) {
       jabatan: d.jabatan,
       tgbidang: d.tgbidang,
       msabdi: d.msabdi,
-      ...(d.password ? { password: md5Hex(d.password) } : {}),
+      ...(d.password ? { password: hashStaffPassword(d.password) } : {}),
     })
     .where(eq(users.username, d.username));
 
