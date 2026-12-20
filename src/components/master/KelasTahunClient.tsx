@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowRightLeft,
   Calendar,
@@ -41,10 +42,12 @@ interface BatchStudent {
 type TabKey = "kelas" | "tahun" | "kenaikan" | "kelulusan";
 
 export function KelasTahunClient() {
+  const router = useRouter();
   const [tab, setTab] = useState<TabKey>("kelas");
   const [kelasList, setKelasList] = useState<KelasRow[]>([]);
   const [tahunList, setTahunList] = useState<TahunRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   // Kelas modal/form
@@ -185,33 +188,49 @@ export function KelasTahunClient() {
 
   async function saveKelas(e: FormEvent) {
     e.preventDefault();
+    if (saving) return;
+    setSaving(true);
     setBanner(null);
-    const res = await fetch("/api/master/kelas", {
-      method: editKelasId ? "PATCH" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...(editKelasId ? { idKelas: editKelasId } : {}),
-        nmKelas,
-        ketKelas,
-        biayaDaftarBaru: Number(biayaBaru || 0),
-        biayaDaftarNaikunit: Number(biayaNaik || 0),
-      }),
-    });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) {
-      setKelasModal(false);
-      await loadMaster();
+    try {
+      const res = await fetch("/api/master/kelas", {
+        method: editKelasId ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(editKelasId ? { idKelas: editKelasId } : {}),
+          nmKelas,
+          ketKelas,
+          biayaDaftarBaru: Number(biayaBaru || 0),
+          biayaDaftarNaikunit: Number(biayaNaik || 0),
+        }),
+      });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        setKelasModal(false);
+        await loadMaster();
+      }
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setSaving(false);
     }
   }
 
   async function deleteKelas(id: number, name: string | null) {
+    if (saving) return;
     if (!confirm(`Hapus kelas "${name ?? id}"?`)) return;
+    setSaving(true);
     setBanner(null);
-    const res = await fetch(`/api/master/kelas?id=${id}`, { method: "DELETE" });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) await loadMaster();
+    try {
+      const res = await fetch(`/api/master/kelas?id=${id}`, { method: "DELETE" });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) await loadMaster();
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setSaving(false);
+    }
   }
 
   function openAddTahun() {
@@ -232,43 +251,74 @@ export function KelasTahunClient() {
 
   async function saveTahun(e: FormEvent) {
     e.preventDefault();
+    if (saving) return;
+    setSaving(true);
     setBanner(null);
-    const res = await fetch("/api/master/tahun-ajaran", {
-      method: editTahunId ? "PATCH" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(
-        editTahunId
-          ? { idTahunAjaran: editTahunId, action: "update", nmTahunAjaran, thnajaran }
-          : { nmTahunAjaran, thnajaran, aktif: aktifBaru }
-      ),
-    });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) {
-      setTahunModal(false);
-      await loadMaster();
+    try {
+      const res = await fetch("/api/master/tahun-ajaran", {
+        method: editTahunId ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          editTahunId
+            ? { idTahunAjaran: editTahunId, action: "update", nmTahunAjaran, thnajaran }
+            : { nmTahunAjaran, thnajaran, aktif: aktifBaru }
+        ),
+      });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        setTahunModal(false);
+        await loadMaster();
+        router.refresh();
+      }
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setSaving(false);
     }
   }
 
   async function activateTahun(id: number) {
+    if (saving) return;
+    setSaving(true);
     setBanner(null);
-    const res = await fetch("/api/master/tahun-ajaran", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ idTahunAjaran: id, action: "activate" }),
-    });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) await loadMaster();
+    try {
+      const res = await fetch("/api/master/tahun-ajaran", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idTahunAjaran: id, action: "activate" }),
+      });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        await loadMaster();
+        router.refresh();
+      }
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function deleteTahun(id: number, name: string | null) {
+    if (saving) return;
     if (!confirm(`Hapus tahun ajaran "${name ?? id}"?`)) return;
+    setSaving(true);
     setBanner(null);
-    const res = await fetch(`/api/master/tahun-ajaran?id=${id}`, { method: "DELETE" });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) await loadMaster();
+    try {
+      const res = await fetch(`/api/master/tahun-ajaran?id=${id}`, { method: "DELETE" });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        await loadMaster();
+        router.refresh();
+      }
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setSaving(false);
+    }
   }
 
   function toggleAll() {
@@ -695,9 +745,10 @@ export function KelasTahunClient() {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+                  disabled={saving}
+                  className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                 >
-                  Simpan
+                  {saving ? "Menyimpan..." : "Simpan"}
                 </button>
               </div>
             </form>
@@ -762,9 +813,10 @@ export function KelasTahunClient() {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+                  disabled={saving}
+                  className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                 >
-                  Simpan
+                  {saving ? "Menyimpan..." : "Simpan"}
                 </button>
               </div>
             </form>

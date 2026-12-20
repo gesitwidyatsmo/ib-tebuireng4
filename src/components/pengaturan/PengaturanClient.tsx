@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Building2, Database, Download, Megaphone, Pencil, Plus, Shield, Trash2 } from "lucide-react";
 
 interface IdentitasData {
@@ -40,7 +41,9 @@ interface InfoRow {
 }
 
 export function PengaturanClient() {
+  const router = useRouter();
   const [tab, setTab] = useState<"identitas" | "users" | "info" | "backup">("identitas");
+  const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   // Identitas
@@ -140,14 +143,25 @@ export function PengaturanClient() {
 
   async function saveIdentitas(e: FormEvent) {
     e.preventDefault();
+    if (saving) return;
+    setSaving(true);
     setBanner(null);
-    const res = await fetch("/api/pengaturan/identitas", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(identitasForm),
-    });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+    try {
+      const res = await fetch("/api/pengaturan/identitas", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(identitasForm),
+      });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        router.refresh();
+      }
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setSaving(false);
+    }
   }
 
   function openAddUser() {
@@ -186,54 +200,86 @@ export function PengaturanClient() {
 
   async function saveUser(e: FormEvent) {
     e.preventDefault();
+    if (saving) return;
+    setSaving(true);
     setBanner(null);
-    const res = await fetch("/api/pengaturan/users", {
-      method: editingUsername ? "PATCH" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(userForm),
-    });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) {
-      setUserModal(false);
-      await loadUsers();
+    try {
+      const res = await fetch("/api/pengaturan/users", {
+        method: editingUsername ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(userForm),
+      });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        setUserModal(false);
+        await loadUsers();
+      }
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setSaving(false);
     }
   }
 
   async function deleteUser(username: string) {
+    if (saving) return;
     if (!confirm(`Hapus pengguna "${username}"?`)) return;
+    setSaving(true);
     setBanner(null);
-    const res = await fetch(`/api/pengaturan/users?username=${encodeURIComponent(username)}`, {
-      method: "DELETE",
-    });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) await loadUsers();
+    try {
+      const res = await fetch(`/api/pengaturan/users?username=${encodeURIComponent(username)}`, {
+        method: "DELETE",
+      });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) await loadUsers();
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function submitInfo(e: FormEvent) {
     e.preventDefault();
+    if (saving) return;
+    setSaving(true);
     setBanner(null);
-    const res = await fetch("/api/pengaturan/info", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target: infoTarget, pesan: pesanBaru, tujuan: tujuanBaru }),
-    });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) {
-      setPesanBaru("");
-      await loadInfo();
+    try {
+      const res = await fetch("/api/pengaturan/info", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target: infoTarget, pesan: pesanBaru, tujuan: tujuanBaru }),
+      });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        setPesanBaru("");
+        await loadInfo();
+      }
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setSaving(false);
     }
   }
 
   async function deleteInfo(id: number) {
-    const res = await fetch(`/api/pengaturan/info?target=${infoTarget}&id=${id}`, {
-      method: "DELETE",
-    });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    if (json.ok) await loadInfo();
-    else setBanner({ type: "err", text: json.message ?? "Gagal menghapus" });
+    if (saving) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/pengaturan/info?target=${infoTarget}&id=${id}`, {
+        method: "DELETE",
+      });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      if (json.ok) await loadInfo();
+      else setBanner({ type: "err", text: json.message ?? "Gagal menghapus" });
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -376,9 +422,10 @@ export function PengaturanClient() {
           <div className="sm:col-span-2 flex justify-end pt-2">
             <button
               type="submit"
-              className="rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
+              disabled={saving}
+              className="rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
             >
-              Simpan Identitas
+              {saving ? "Menyimpan..." : "Simpan Identitas"}
             </button>
           </div>
         </form>
@@ -499,9 +546,10 @@ export function PengaturanClient() {
             </div>
             <button
               type="submit"
-              className="w-full rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+              disabled={saving}
+              className="w-full rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
             >
-              Terbitkan Pengumuman
+              {saving ? "Menerbitkan..." : "Terbitkan Pengumuman"}
             </button>
           </form>
 
@@ -665,9 +713,10 @@ export function PengaturanClient() {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+                  disabled={saving}
+                  className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                 >
-                  Simpan
+                  {saving ? "Menyimpan..." : "Simpan"}
                 </button>
               </div>
             </form>

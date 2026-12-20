@@ -99,19 +99,19 @@ export const NAV_ITEMS: NavItem[] = [
     mobileShortcut: true,
   },
   {
-    label: "Jurnal Pembangunan",
-    mobileLabel: "Pembangunan",
-    href: "/jurnal/pmb",
-    icon: "book",
-    roles: ["admin", "pembangunan"],
-    mobileShortcut: true,
-  },
-  {
     label: "Jurnal Kos / Makan",
     mobileLabel: "Kos/Makan",
     href: "/jurnal/kos",
     icon: "book",
     roles: ["admin", "kosmakan"],
+    mobileShortcut: true,
+  },
+  {
+    label: "Jurnal Lain-lain",
+    mobileLabel: "Lain-lain",
+    href: "/jurnal/pmb",
+    icon: "book",
+    roles: ["admin", "pembangunan"],
     mobileShortcut: true,
   },
   // Tabungan

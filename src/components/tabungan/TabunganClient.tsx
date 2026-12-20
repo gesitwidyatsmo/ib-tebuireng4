@@ -40,6 +40,8 @@ export function TabunganClient() {
   const [searchSantri, setSearchSantri] = useState("");
   const [santriOptions, setSantriOptions] = useState<NasabahRow[]>([]);
   const [selectedSantri, setSelectedSantri] = useState<NasabahRow | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [txForm, setTxForm] = useState({
     jenis: "debit" as "debit" | "kredit",
     nominal: "",
@@ -114,45 +116,77 @@ export function TabunganClient() {
 
   async function submitTx(e: FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     if (!selectedSantri) {
       setBanner({ type: "err", text: "Pilih nasabah / santri terlebih dahulu." });
       return;
     }
+    setSubmitting(true);
     setBanner(null);
-    const res = await fetch("/api/tabungan", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        idSiswa: selectedSantri.idSiswa,
-        jenis: txForm.jenis,
-        nominal: Number(txForm.nominal || 0),
-        tanggal: txForm.tanggal,
-        keterangan: txForm.keterangan,
-      }),
-    });
-    const json = (await res.json()) as { ok: boolean; message?: string; saldoBaru?: number };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) {
-      setSelectedSantri((prev) =>
-        prev ? { ...prev, saldo: json.saldoBaru ?? prev.saldo } : prev
-      );
-      setTxForm({
-        jenis: txForm.jenis,
-        nominal: "",
-        tanggal: new Date().toISOString().slice(0, 10),
-        keterangan: "",
+    try {
+      const res = await fetch("/api/tabungan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          idSiswa: selectedSantri.idSiswa,
+          jenis: txForm.jenis,
+          nominal: Number(txForm.nominal || 0),
+          tanggal: txForm.tanggal,
+          keterangan: txForm.keterangan,
+        }),
       });
-      await Promise.all([reloadTx(), reloadNasabah(nasabahQuery)]);
+      const json = (await res.json()) as { ok: boolean; message?: string; saldoBaru?: number };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        setSelectedSantri((prev) =>
+          prev ? { ...prev, saldo: json.saldoBaru ?? prev.saldo } : prev
+        );
+        setTxForm({
+          jenis: txForm.jenis,
+          nominal: "",
+          tanggal: new Date().toISOString().slice(0, 10),
+          keterangan: "",
+        });
+        await Promise.all([reloadTx(), reloadNasabah(nasabahQuery)]);
+      }
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setSubmitting(false);
     }
   }
 
   async function deleteTx(id: string) {
+    if (deletingId) return;
     if (!confirm(`Hapus transaksi ${id}? Saldo santri akan otomatis dihitung ulang.`)) return;
+    setDeletingId(id);
     setBanner(null);
-    const res = await fetch(`/api/tabungan?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) await reloadTx();
+    try {
+      const res = await fetch(`/api/tabungan?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      const json = (await res.json()) as {
+        ok: boolean;
+        message?: string;
+        idSiswa?: number;
+        saldoBaru?: number | null;
+      };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        if (typeof json.idSiswa === "number" && typeof json.saldoBaru === "number") {
+          const { idSiswa: updatedId, saldoBaru } = json;
+          setSelectedSantri((prev) =>
+            prev && prev.idSiswa === updatedId ? { ...prev, saldo: saldoBaru } : prev
+          );
+          setSantriOptions((prev) =>
+            prev.map((s) => (s.idSiswa === updatedId ? { ...s, saldo: saldoBaru } : s))
+          );
+        }
+        await Promise.all([reloadTx(), reloadNasabah(nasabahQuery)]);
+      }
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   return (
@@ -349,9 +383,10 @@ export function TabunganClient() {
                 </div>
                 <button
                   type="submit"
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                  disabled={submitting}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                 >
-                  <Plus className="h-4 w-4" /> Simpan Transaksi
+                  <Plus className="h-4 w-4" /> {submitting ? "Menyimpan..." : "Simpan Transaksi"}
                 </button>
               </form>
             </div>
@@ -422,8 +457,9 @@ export function TabunganClient() {
                         <td className="px-3 py-2.5 text-right">
                           <button
                             type="button"
+                            disabled={deletingId === t.idTransaksi}
                             onClick={() => void deleteTx(t.idTransaksi)}
-                            className="rounded p-1 text-rose-600 hover:bg-rose-50"
+                            className="rounded p-1 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>

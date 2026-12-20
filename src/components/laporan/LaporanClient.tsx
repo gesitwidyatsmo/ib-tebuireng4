@@ -39,8 +39,8 @@ const REPORT_TABS: TabDef[] = [
   { id: "pembagian_spp", label: "Pembagian SPP", roles: ["admin"], hasPeriod: true, hasTahun: true, hasKelas: false },
   { id: "per_pos", label: "Rekap per Pos Bayar", roles: ["admin"], hasPeriod: false, hasTahun: true, hasKelas: false },
   { id: "jurnal_umum", label: "Jurnal Umum", roles: ["admin"], hasPeriod: true, hasTahun: true, hasKelas: false },
-  { id: "jurnal_pmb", label: "Jurnal PMB", roles: ["admin", "pembangunan"], hasPeriod: true, hasTahun: true, hasKelas: false },
   { id: "jurnal_kos", label: "Jurnal Kos Makan", roles: ["admin", "kosmakan"], hasPeriod: true, hasTahun: true, hasKelas: false },
+  { id: "jurnal_pmb", label: "Jurnal Lain-lain", roles: ["admin", "pembangunan"], hasPeriod: true, hasTahun: true, hasKelas: false },
   { id: "tabungan", label: "Rekap Tabungan", roles: ["admin", "tabungan"], hasPeriod: true, hasTahun: false, hasKelas: false },
   { id: "alumni", label: "Alumni & Tagihan", roles: ["admin"], hasPeriod: false, hasTahun: false, hasKelas: true },
 ];

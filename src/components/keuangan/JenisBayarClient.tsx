@@ -57,6 +57,7 @@ interface TarifBebasRow {
 
 export function JenisBayarClient() {
   const [tab, setTab] = useState<"jenis" | "pos">("jenis");
+  const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const [posList, setPosList] = useState<PosRow[]>([]);
@@ -84,6 +85,11 @@ export function JenisBayarClient() {
   const [activeJenis, setActiveJenis] = useState<JenisRow | null>(null);
   const [tarifKelasFilter, setTarifKelasFilter] = useState("all");
   const [tarifRows, setTarifRows] = useState<Array<TarifBulananRow | TarifBebasRow>>([]);
+  const [editStudentModal, setEditStudentModal] = useState<{
+    idSiswa: number;
+    nama: string | null;
+    nominal: string;
+  } | null>(null);
   const [genForm, setGenForm] = useState({
     idKelas: "",
     tarifPutra: "0",
@@ -164,128 +170,193 @@ export function JenisBayarClient() {
 
   async function savePos(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
+    setBusy(true);
     setBanner(null);
-    const res = await fetch("/api/keuangan/pos-bayar", {
-      method: editPosId ? "PATCH" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...(editPosId ? { idPosBayar: editPosId } : {}),
-        ...posForm,
-      }),
-    });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) {
-      setPosModal(false);
-      await reloadAll(filterTahun);
+    try {
+      const res = await fetch("/api/keuangan/pos-bayar", {
+        method: editPosId ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(editPosId ? { idPosBayar: editPosId } : {}),
+          ...posForm,
+        }),
+      });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        setPosModal(false);
+        await reloadAll(filterTahun);
+      }
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setBusy(false);
     }
   }
 
   async function deletePos(id: number, name: string | null) {
+    if (busy) return;
     if (!confirm(`Hapus pos bayar "${name ?? id}"?`)) return;
+    setBusy(true);
     setBanner(null);
-    const res = await fetch(`/api/keuangan/pos-bayar?id=${id}`, { method: "DELETE" });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) await reloadAll(filterTahun);
+    try {
+      const res = await fetch(`/api/keuangan/pos-bayar?id=${id}`, { method: "DELETE" });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) await reloadAll(filterTahun);
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function saveJenis(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
+    setBusy(true);
     setBanner(null);
-    const res = await fetch("/api/keuangan/jenis-bayar", {
-      method: editJenisId ? "PATCH" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...(editJenisId ? { idJenisBayar: editJenisId } : {}),
-        idPosBayar: Number(jenisForm.idPosBayar),
-        idTahunAjaran: Number(jenisForm.idTahunAjaran),
-        nmJenisBayar: jenisForm.nmJenisBayar,
-        tipeBayar: jenisForm.tipeBayar,
-      }),
-    });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) {
-      setJenisModal(false);
-      await reloadAll(filterTahun);
+    try {
+      const res = await fetch("/api/keuangan/jenis-bayar", {
+        method: editJenisId ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(editJenisId ? { idJenisBayar: editJenisId } : {}),
+          idPosBayar: Number(jenisForm.idPosBayar),
+          idTahunAjaran: Number(jenisForm.idTahunAjaran),
+          nmJenisBayar: jenisForm.nmJenisBayar,
+          tipeBayar: jenisForm.tipeBayar,
+        }),
+      });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        setJenisModal(false);
+        await reloadAll(filterTahun);
+      }
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setBusy(false);
     }
   }
 
   async function deleteJenis(id: number, name: string | null) {
+    if (busy) return;
     if (!confirm(`Hapus jenis pembayaran "${name ?? id}"?`)) return;
+    setBusy(true);
     setBanner(null);
-    const res = await fetch(`/api/keuangan/jenis-bayar?id=${id}`, { method: "DELETE" });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) await reloadAll(filterTahun);
+    try {
+      const res = await fetch(`/api/keuangan/jenis-bayar?id=${id}`, { method: "DELETE" });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) await reloadAll(filterTahun);
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleGenerateTarif(e: FormEvent) {
     e.preventDefault();
-    if (!activeJenis || !genForm.idKelas) return;
+    if (!activeJenis || !genForm.idKelas || busy) return;
+    setBusy(true);
     setBanner(null);
-    const action =
-      genForm.mode === "update_class"
-        ? "update_class"
-        : activeJenis.tipeBayar === "bebas"
-        ? "generate_bebas"
-        : "generate_bulanan";
+    try {
+      const action =
+        genForm.mode === "update_class"
+          ? "update_class"
+          : activeJenis.tipeBayar === "bebas"
+          ? "generate_bebas"
+          : "generate_bulanan";
 
-    const res = await fetch("/api/keuangan/tarif", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action,
-        ...(action === "update_class" ? { tipeBayar: activeJenis.tipeBayar ?? "bulanan" } : {}),
-        idJenisBayar: activeJenis.idJenisBayar,
-        idKelas: Number(genForm.idKelas),
-        tarifPutra: Number(genForm.tarifPutra || 0),
-        tarifPutri: Number(genForm.tarifPutri || 0),
-      }),
-    });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) {
-      await loadTarifRows(activeJenis.idJenisBayar, tarifKelasFilter);
+      const res = await fetch("/api/keuangan/tarif", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          ...(action === "update_class" ? { tipeBayar: activeJenis.tipeBayar ?? "bulanan" } : {}),
+          idJenisBayar: activeJenis.idJenisBayar,
+          idKelas: Number(genForm.idKelas),
+          tarifPutra: Number(genForm.tarifPutra || 0),
+          tarifPutri: Number(genForm.tarifPutri || 0),
+        }),
+      });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        await loadTarifRows(activeJenis.idJenisBayar, tarifKelasFilter);
+      }
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setBusy(false);
     }
   }
 
-  async function updateStudentTarif(idSiswa: number, currentVal: number) {
-    if (!activeJenis) return;
-    const raw = prompt("Masukkan nominal tarif baru (Rp) untuk tagihan yang belum lunas:", String(currentVal));
-    if (raw === null) return;
-    const nominal = Number(raw.replace(/[^0-9]/g, ""));
-    if (!Number.isFinite(nominal) || nominal < 0) return;
+  async function submitStudentTarif(e: FormEvent) {
+    e.preventDefault();
+    if (!activeJenis || !editStudentModal || busy) return;
+    const digits = editStudentModal.nominal.replace(/[^0-9]/g, "");
+    if (!digits) {
+      setBanner({ type: "err", text: "Nominal tarif wajib diisi dengan angka yang valid." });
+      return;
+    }
+    const nominal = Number(digits);
+    if (!Number.isFinite(nominal) || nominal < 0) {
+      setBanner({ type: "err", text: "Nominal tarif tidak valid." });
+      return;
+    }
 
-    const res = await fetch("/api/keuangan/tarif", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "update_student",
-        tipeBayar: activeJenis.tipeBayar ?? "bulanan",
-        idJenisBayar: activeJenis.idJenisBayar,
-        idSiswa,
-        nominal,
-      }),
-    });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) await loadTarifRows(activeJenis.idJenisBayar, tarifKelasFilter);
+    setBusy(true);
+    setBanner(null);
+    try {
+      const res = await fetch("/api/keuangan/tarif", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_student",
+          tipeBayar: activeJenis.tipeBayar ?? "bulanan",
+          idJenisBayar: activeJenis.idJenisBayar,
+          idSiswa: editStudentModal.idSiswa,
+          nominal,
+        }),
+      });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        setEditStudentModal(null);
+        await loadTarifRows(activeJenis.idJenisBayar, tarifKelasFilter);
+      }
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function deleteStudentTarif(idSiswa: number, nama: string | null) {
-    if (!activeJenis) return;
+    if (!activeJenis || busy) return;
     if (!confirm(`Hapus tagihan belum lunas untuk santri "${nama ?? idSiswa}"?`)) return;
-    const res = await fetch(
-      `/api/keuangan/tarif?tipe=${activeJenis.tipeBayar ?? "bulanan"}&idJenisBayar=${
-        activeJenis.idJenisBayar
-      }&idSiswa=${idSiswa}`,
-      { method: "DELETE" }
-    );
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) await loadTarifRows(activeJenis.idJenisBayar, tarifKelasFilter);
+    setBusy(true);
+    setBanner(null);
+    try {
+      const res = await fetch(
+        `/api/keuangan/tarif?tipe=${activeJenis.tipeBayar ?? "bulanan"}&idJenisBayar=${
+          activeJenis.idJenisBayar
+        }&idSiswa=${idSiswa}`,
+        { method: "DELETE" }
+      );
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) await loadTarifRows(activeJenis.idJenisBayar, tarifKelasFilter);
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (activeJenis) {
@@ -383,9 +454,10 @@ export function JenisBayarClient() {
           </div>
           <button
             type="submit"
-            className="rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800"
+            disabled={busy}
+            className="rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
           >
-            Terapkan Per Kelas
+            {busy ? "Memproses..." : "Terapkan Per Kelas"}
           </button>
         </form>
 
@@ -456,16 +528,24 @@ export function JenisBayarClient() {
                           <div className="inline-flex gap-1.5">
                             <button
                               type="button"
-                              onClick={() => updateStudentTarif(row.idSiswa, currentAmount)}
-                              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
+                              disabled={busy}
+                              onClick={() =>
+                                setEditStudentModal({
+                                  idSiswa: row.idSiswa,
+                                  nama: row.nmSiswa,
+                                  nominal: String(currentAmount),
+                                })
+                              }
+                              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-50"
                               title="Ubah Tarif"
                             >
                               <Pencil className="h-3.5 w-3.5" />
                             </button>
                             <button
                               type="button"
+                              disabled={busy}
                               onClick={() => deleteStudentTarif(row.idSiswa, row.nmSiswa)}
-                              className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
+                              className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                               title="Hapus Tagihan Belum Lunas"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -480,6 +560,52 @@ export function JenisBayarClient() {
             </table>
           </div>
         </div>
+
+        {editStudentModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+            <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+              <h3 className="text-base font-bold text-slate-900">
+                Ubah Tarif: {editStudentModal.nama ?? `ID ${editStudentModal.idSiswa}`}
+              </h3>
+              <p className="mt-1 text-xs text-slate-500">
+                Nominal baru berlaku untuk tagihan yang belum lunas.
+              </p>
+              <form onSubmit={submitStudentTarif} className="mt-4 space-y-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Nominal Tarif Baru (Rp) *
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={editStudentModal.nominal}
+                    onChange={(e) =>
+                      setEditStudentModal({ ...editStudentModal, nominal: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditStudentModal(null)}
+                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    {busy ? "Menyimpan..." : "Simpan"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -742,9 +868,10 @@ export function JenisBayarClient() {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+                  disabled={busy}
+                  className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                 >
-                  Simpan
+                  {busy ? "Menyimpan..." : "Simpan"}
                 </button>
               </div>
             </form>
@@ -829,9 +956,10 @@ export function JenisBayarClient() {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+                  disabled={busy}
+                  className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                 >
-                  Simpan
+                  {busy ? "Menyimpan..." : "Simpan"}
                 </button>
               </div>
             </form>

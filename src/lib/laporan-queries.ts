@@ -179,8 +179,8 @@ export async function getKondisiKeuangan() {
     { uraian: "Cicilan Pembayaran Bulanan", masuk: bulananCicil, keluar: 0 },
     { uraian: "Pembayaran Bebas / Angsuran", masuk: bebasBayar, keluar: 0 },
     { uraian: "Jurnal Umum", masuk: juMasuk, keluar: juKeluar },
-    { uraian: "Jurnal Pembangunan (PMB)", masuk: pmbMasuk, keluar: pmbKeluar },
     { uraian: "Jurnal Kos / Makan", masuk: kosMasuk, keluar: kosKeluar },
+    { uraian: "Jurnal Lain-lain", masuk: pmbMasuk, keluar: pmbKeluar },
   ];
 
   const totalPemasukan = items.reduce((s, x) => s + x.masuk, 0);

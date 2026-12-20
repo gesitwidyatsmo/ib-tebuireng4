@@ -140,6 +140,7 @@ interface TahunOption {
 
 export function PembayaranClient() {
   const [tab, setTab] = useState<"kasir" | "verifikasi" | "tunggakan" | "rekap_harian">("kasir");
+  const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const [tahunList, setTahunList] = useState<TahunOption[]>([]);
@@ -186,6 +187,10 @@ export function PembayaranClient() {
     title: string;
     images: string[];
     keterangan: string | null;
+  } | null>(null);
+  const [rejectModal, setRejectModal] = useState<{
+    row: AntreanRow;
+    alasan: string;
   } | null>(null);
 
   // Tunggakan
@@ -399,108 +404,149 @@ export function PembayaranClient() {
           caraBayar: "Tunai" | "Transfer";
         }
   ) {
-    if (!selectedSiswa || !activeBulananJenis) return;
+    if (!selectedSiswa || !activeBulananJenis || busy) return;
+    setBusy(true);
     setBanner(null);
-    const res = await fetch("/api/keuangan/pembayaran/bulanan", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...payload, tglBayar: payDate }),
-    });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) {
-      await Promise.all([
-        loadBulananDetail(selectedSiswa.idSiswa, activeBulananJenis),
-        loadStudentTagihan(selectedSiswa.idSiswa, kasirTahun),
-      ]);
+    try {
+      const res = await fetch("/api/keuangan/pembayaran/bulanan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, tglBayar: payDate }),
+      });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        await Promise.all([
+          loadBulananDetail(selectedSiswa.idSiswa, activeBulananJenis),
+          loadStudentTagihan(selectedSiswa.idSiswa, kasirTahun),
+        ]);
+      }
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setBusy(false);
     }
   }
 
   async function submitBebasBayar(e: FormEvent) {
     e.preventDefault();
-    if (!activeBebas || !selectedSiswa) return;
+    if (!activeBebas || !selectedSiswa || busy) return;
+    setBusy(true);
     setBanner(null);
-    const res = await fetch("/api/keuangan/pembayaran/bebas", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        idTagihanBebas: activeBebas.idTagihanBebas,
-        jumlahBayar: Number(bebasForm.jumlahBayar || 0),
-        tglBayar: bebasForm.tglBayar,
-        caraBayar: bebasForm.caraBayar,
-        ketBayar: bebasForm.ketBayar,
-      }),
-    });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) {
-      await Promise.all([
-        loadBebasDetail(activeBebas),
-        loadStudentTagihan(selectedSiswa.idSiswa, kasirTahun),
-      ]);
+    try {
+      const res = await fetch("/api/keuangan/pembayaran/bebas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          idTagihanBebas: activeBebas.idTagihanBebas,
+          jumlahBayar: Number(bebasForm.jumlahBayar || 0),
+          tglBayar: bebasForm.tglBayar,
+          caraBayar: bebasForm.caraBayar,
+          ketBayar: bebasForm.ketBayar,
+        }),
+      });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        await Promise.all([
+          loadBebasDetail(activeBebas),
+          loadStudentTagihan(selectedSiswa.idSiswa, kasirTahun),
+        ]);
+      }
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setBusy(false);
     }
   }
 
   async function deleteBebasBayar(idBayar: number) {
-    if (!activeBebas || !selectedSiswa || !confirm("Hapus cicilan ini?")) return;
-    const res = await fetch(`/api/keuangan/pembayaran/bebas?id=${idBayar}`, {
-      method: "DELETE",
-    });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) {
-      await Promise.all([
-        loadBebasDetail(activeBebas),
-        loadStudentTagihan(selectedSiswa.idSiswa, kasirTahun),
-      ]);
+    if (!activeBebas || !selectedSiswa || busy || !confirm("Hapus cicilan ini?")) return;
+    setBusy(true);
+    setBanner(null);
+    try {
+      const res = await fetch(`/api/keuangan/pembayaran/bebas?id=${idBayar}`, {
+        method: "DELETE",
+      });
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        await Promise.all([
+          loadBebasDetail(activeBebas),
+          loadStudentTagihan(selectedSiswa.idSiswa, kasirTahun),
+        ]);
+      }
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setBusy(false);
     }
   }
 
   async function approveAntreanBulanan(row: AntreanRow) {
+    if (busy) return;
+    setBusy(true);
     setBanner(null);
-    const res = await fetch("/api/keuangan/pembayaran/bulanan", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "pay",
-        idTagihanBulanan: row.idTagihan,
-        caraBayar: "Transfer",
-      }),
-    });
-    const json = (await res.json()) as { ok: boolean; message?: string };
-    setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    if (json.ok) await loadAntrean();
-  }
-
-  async function rejectAntrean(row: AntreanRow) {
-    const alasan = prompt("Alasan penolakan bukti:", "Bukti transfer tidak valid / buram");
-    if (alasan === null) return;
-    setBanner(null);
-    if (row.tipe === "bulanan") {
+    try {
       const res = await fetch("/api/keuangan/pembayaran/bulanan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "reject_bukti",
+          action: "pay",
           idTagihanBulanan: row.idTagihan,
-          alasan,
+          caraBayar: "Transfer",
         }),
       });
       const json = (await res.json()) as { ok: boolean; message?: string };
       setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
-    } else {
-      const res = await fetch("/api/keuangan/pembayaran/bebas", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          idTagihanBebas: row.idTagihan,
-          alasan,
-        }),
-      });
-      const json = (await res.json()) as { ok: boolean; message?: string };
-      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) await loadAntrean();
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setBusy(false);
     }
-    await loadAntrean();
+  }
+
+  function rejectAntrean(row: AntreanRow) {
+    setRejectModal({ row, alasan: "Bukti transfer tidak valid / buram" });
+  }
+
+  async function submitRejectAntrean(e: FormEvent) {
+    e.preventDefault();
+    if (!rejectModal || busy) return;
+    const alasan = rejectModal.alasan.trim();
+    if (!alasan) {
+      setBanner({ type: "err", text: "Alasan penolakan wajib diisi." });
+      return;
+    }
+    const { row } = rejectModal;
+    setBusy(true);
+    setBanner(null);
+    try {
+      const isBulanan = row.tipe === "bulanan";
+      const res = await fetch(
+        isBulanan ? "/api/keuangan/pembayaran/bulanan" : "/api/keuangan/pembayaran/bebas",
+        {
+          method: isBulanan ? "POST" : "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            isBulanan
+              ? { action: "reject_bukti", idTagihanBulanan: row.idTagihan, alasan }
+              : { idTagihanBebas: row.idTagihan, alasan }
+          ),
+        }
+      );
+      const json = (await res.json()) as { ok: boolean; message?: string };
+      setBanner({ type: json.ok ? "ok" : "err", text: json.message ?? "Selesai" });
+      if (json.ok) {
+        setRejectModal(null);
+        await loadAntrean();
+      }
+    } catch {
+      setBanner({ type: "err", text: "Gagal menghubungi server." });
+    } finally {
+      setBusy(false);
+    }
   }
 
   function openBuktiPreview(title: string, f1: string | null, f2: string | null, f3: string | null, ket: string | null) {
@@ -790,15 +836,17 @@ export function PembayaranClient() {
                           <div className="inline-flex gap-1.5">
                             <button
                               type="button"
+                              disabled={busy}
                               onClick={() => approveAntreanBulanan(row)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800"
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" /> Lunasi
                             </button>
                             <button
                               type="button"
+                              disabled={busy}
                               onClick={() => rejectAntrean(row)}
-                              className="rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                              className="rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                             >
                               Tolak
                             </button>
@@ -881,8 +929,9 @@ export function PembayaranClient() {
                             </button>
                             <button
                               type="button"
+                              disabled={busy}
                               onClick={() => rejectAntrean(row)}
-                              className="rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                              className="rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                             >
                               Tolak
                             </button>
@@ -1161,7 +1210,7 @@ export function PembayaranClient() {
               </div>
               <button
                 type="button"
-                disabled={selectedBulanIds.length === 0}
+                disabled={selectedBulanIds.length === 0 || busy}
                 onClick={() =>
                   void handleBulananAction({
                     action: "pay_batch",
@@ -1171,7 +1220,7 @@ export function PembayaranClient() {
                 }
                 className="rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
               >
-                Lunasi Terpilih ({selectedBulanIds.length})
+                {busy ? "Memproses..." : `Lunasi Terpilih (${selectedBulanIds.length})`}
               </button>
             </div>
 
@@ -1245,6 +1294,7 @@ export function PembayaranClient() {
                               />
                               <button
                                 type="button"
+                                disabled={busy}
                                 onClick={() =>
                                   void handleBulananAction({
                                     action: "angsur",
@@ -1253,7 +1303,7 @@ export function PembayaranClient() {
                                     caraBayar: batchCaraBayar,
                                   })
                                 }
-                                className="rounded-lg bg-sky-600 px-2 py-1 font-semibold text-white hover:bg-sky-700"
+                                className="rounded-lg bg-sky-600 px-2 py-1 font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
                               >
                                 Angsur
                               </button>
@@ -1282,6 +1332,7 @@ export function PembayaranClient() {
                             {!lunas ? (
                               <button
                                 type="button"
+                                disabled={busy}
                                 onClick={() =>
                                   void handleBulananAction({
                                     action: "pay",
@@ -1289,7 +1340,7 @@ export function PembayaranClient() {
                                     caraBayar: batchCaraBayar,
                                   })
                                 }
-                                className="rounded-lg bg-emerald-700 px-2.5 py-1 font-semibold text-white hover:bg-emerald-800"
+                                className="rounded-lg bg-emerald-700 px-2.5 py-1 font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                               >
                                 Lunasi
                               </button>
@@ -1305,13 +1356,14 @@ export function PembayaranClient() {
                                 )}
                                 <button
                                   type="button"
+                                  disabled={busy}
                                   onClick={() =>
                                     void handleBulananAction({
                                       action: "unpay",
                                       idTagihanBulanan: row.idTagihanBulanan,
                                     })
                                   }
-                                  className="rounded-lg border border-rose-200 px-2.5 py-1 font-semibold text-rose-600 hover:bg-rose-50"
+                                  className="rounded-lg border border-rose-200 px-2.5 py-1 font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                                 >
                                   Batal
                                 </button>
@@ -1393,8 +1445,9 @@ export function PembayaranClient() {
                             </Link>
                             <button
                               type="button"
+                              disabled={busy}
                               onClick={() => void deleteBebasBayar(h.idTagihanBebasBayar)}
-                              className="rounded p-1 text-rose-600 hover:bg-rose-50"
+                              className="rounded p-1 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -1465,9 +1518,10 @@ export function PembayaranClient() {
               <div className="sm:col-span-2 flex justify-end">
                 <button
                   type="submit"
-                  className="rounded-xl bg-emerald-700 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+                  disabled={busy}
+                  className="rounded-xl bg-emerald-700 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                 >
-                  Simpan Pembayaran
+                  {busy ? "Menyimpan..." : "Simpan Pembayaran"}
                 </button>
               </div>
             </form>
@@ -1512,6 +1566,49 @@ export function PembayaranClient() {
                 ))
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Tolak Bukti Transfer */}
+      {rejectModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h3 className="text-base font-bold text-slate-900">Tolak Bukti Transfer</h3>
+            <p className="mt-1 text-xs text-slate-500">
+              {rejectModal.row.nmSiswa} — {rejectModal.row.nmJenisBayar}
+              {rejectModal.row.nmBulan ? ` (${rejectModal.row.nmBulan})` : ""}
+            </p>
+            <form onSubmit={submitRejectAntrean} className="mt-4 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Alasan Penolakan *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={rejectModal.alasan}
+                  onChange={(e) => setRejectModal({ ...rejectModal, alasan: e.target.value })}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRejectModal(null)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                >
+                  {busy ? "Memproses..." : "Tolak Bukti"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

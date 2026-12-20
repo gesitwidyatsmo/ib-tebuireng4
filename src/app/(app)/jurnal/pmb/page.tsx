@@ -7,15 +7,15 @@ async function PageContent() {
   return (
     <JurnalClient
       type="pmb"
-      title="Jurnal Pembangunan (PMB)"
-      subtitle="Pencatatan penerimaan dan pengeluaran dana pembangunan."
+      title="Jurnal Lain-lain"
+      subtitle="Pencatatan penerimaan dan pengeluaran jurnal lain-lain."
     />
   );
 }
 
 export default function JurnalPmbPage() {
   return (
-    <Suspense fallback={<div className="text-sm text-slate-500">Memuat jurnal pembangunan...</div>}>
+    <Suspense fallback={<div className="text-sm text-slate-500">Memuat jurnal lain-lain...</div>}>
       <PageContent />
     </Suspense>
   );

@@ -47,7 +47,7 @@ const REPORT_TITLES: Record<ReportKind, string> = {
   tagihan_santri: "LAPORAN TAGIHAN & TUNGGAKAN SANTRI",
   histori_pembayaran: "HISTORI PEMBAYARAN SANTRI",
   jurnal_umum: "LAPORAN JURNAL KEUANGAN UMUM",
-  jurnal_pmb: "LAPORAN JURNAL PEMBANGUNAN (PMB)",
+  jurnal_pmb: "LAPORAN JURNAL LAIN-LAIN",
   jurnal_kos: "LAPORAN JURNAL KOS / MAKAN SANTRI",
   tabungan: "REKAPITULASI TRANSAKSI TABUNGAN SANTRI",
   alumni: "LAPORAN DATA ALUMNI, MUTASI & SISA TAGIHAN",

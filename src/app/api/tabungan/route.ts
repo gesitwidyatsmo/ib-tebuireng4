@@ -259,12 +259,18 @@ export async function DELETE(request: Request) {
   }
 
   const idSiswaNum = Number(txRow.idSiswa);
-  await db.transaction(async (tx) => {
+  const saldoBaru = await db.transaction(async (tx) => {
     await tx.delete(transaksi).where(eq(transaksi.idTransaksi, idTransaksi));
     if (Number.isInteger(idSiswaNum) && idSiswaNum > 0) {
-      await recalculateSaldo(tx, idSiswaNum);
+      return recalculateSaldo(tx, idSiswaNum);
     }
+    return null;
   });
 
-  return NextResponse.json({ ok: true, message: "Transaksi dihapus & saldo disinkronkan." });
+  return NextResponse.json({
+    ok: true,
+    message: "Transaksi dihapus & saldo disinkronkan.",
+    idSiswa: idSiswaNum,
+    saldoBaru,
+  });
 }
